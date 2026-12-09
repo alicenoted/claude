@@ -22,19 +22,19 @@ export interface Project {
 
 export const PROJECTS: Project[] = [
   {
-    slug: "todo",
-    emoji: "📝",
-    title: "我的 Todo",
-    description: "收件匣隨手丟 → 整理進主清單，支援日期、提醒、子項目語法",
-    embedSrc: "/embed/todo",
-    status: "ready",
-  },
-  {
     slug: "photo",
     emoji: "📷",
     title: "照片 AI 辨識",
     description: "匯入照片或資料夾，把同一商品的多張照片分組、辨識商品資訊；進度自動保存",
     embedSrc: "/embed/photo",
+    status: "ready",
+  },
+  {
+    slug: "todo",
+    emoji: "📝",
+    title: "我的 Todo",
+    description: "收件匣隨手丟 → 整理進主清單，支援日期、提醒、子項目語法",
+    embedSrc: "/embed/todo",
     status: "ready",
   },
   {

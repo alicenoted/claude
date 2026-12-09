@@ -5,8 +5,8 @@
 | 路徑 | 項目 | 實際頁面 |
 |---|---|---|
 | `/` | 首頁（項目清單） | `app/(shell)/page.tsx` |
-| `/todo` | 我的 Todo（收件匣 + 主清單） | `app/(embed)/embed/todo/page.tsx` |
 | `/photo` | 二手商品照片整理（下方說明） | `app/(embed)/embed/photo/page.tsx` |
+| `/todo` | 我的 Todo（收件匣 + 主清單） | `app/(embed)/embed/todo/page.tsx` |
 | `/todo-classic` | 我的待辦（舊版 PWA） | `public/apps/todo-classic/`，見 [docs/todo-classic.md](docs/todo-classic.md) |
 | `/exit-checklist` | 離職 Checklist（需設定 KV） | `public/apps/exit-checklist/`，見 [docs/exit-checklist.md](docs/exit-checklist.md) |
 | ↗ | 塔羅（外部網站，直接開新分頁） | https://alicenoted.github.io/tarot-app-advance/ |
@@ -60,6 +60,7 @@
   - 2-b：不勾選，匯入後按「🤖 AI 自動分類」，對目前所有未分類照片配對。
   - 已手動建立的商品不會被 AI 動到；AI 處理中的照片暫時不能勾選。
 - **修正分組**：商品卡上的照片也能勾選 → 按其他商品的「移入已選」搬過去，或「建立商品」拆出新商品；✕ 移回未分類；「拆散」整組放回。
+- **版面**：寬螢幕（≥ 768px）同時有未分類照片和商品時，左欄是未分類照片、右欄是商品清單；左欄固定在畫面上，往下捲商品時仍看得到，方便勾選後直接「移入已選」。手機維持上下排列。
 
 ### ③ 辨識商品資訊
 
