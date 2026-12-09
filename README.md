@@ -1,4 +1,21 @@
-# Photo AI Recognition Demo
+# 我的項目
+
+個人小工具集合，部署在 https://photo-ai-demo.vercel.app 。左側側邊欄可切換各項目：
+
+| 路徑 | 項目 | 程式位置 |
+|---|---|---|
+| `/` | 首頁（項目總覽） | `app/page.tsx` |
+| `/todo` | 我的 Todo（收件匣 + 主清單） | `app/todo/page.tsx` |
+| `/photo` | 照片 AI 辨識（下方說明） | `app/photo/page.tsx` |
+| `/todo-classic` | 我的待辦（舊版 PWA） | `public/apps/todo-classic/`，見 [docs/todo-classic.md](docs/todo-classic.md) |
+| `/exit-checklist` | 離職 Checklist（需設定 KV） | `public/apps/exit-checklist/`，見 [docs/exit-checklist.md](docs/exit-checklist.md) |
+
+**新增項目**：在 `lib/projects.ts` 加一筆，側邊欄與首頁卡片會自動出現。
+純 HTML 小工具可放進 `public/apps/<名稱>/`，再用 `app/EmbeddedApp.tsx` 建一個頁面嵌入。
+
+---
+
+# 照片 AI 辨識
 
 驗證「批次匯入商品照片 → 分組成商品（手動 / AI）→ AI 辨識商品資訊生成清單」技術可行性的網頁 demo。
 
@@ -59,7 +76,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-打開 http://localhost:3000 即可使用。
+打開 http://localhost:3000/photo 即可使用。
 
 > 環境變數只在 server 端讀取（`app/api/*/route.ts`），不會暴露到瀏覽器。
 
@@ -92,16 +109,19 @@ vercel --prod
 app/
 ├── api/group/route.ts       # 階段 2：多張照片 → 依「同一件商品」分組（只回傳 index 分組）
 ├── api/recognize/route.ts   # 階段 3：同一商品的多張照片 → 商品資訊
-├── components/
-│   ├── PhotoTile.tsx        # 照片縮圖（勾選 / 移除 / 放大）
-│   └── ProductCard.tsx      # 商品卡（照片組 + 商品資訊）
-├── globals.css
-├── layout.tsx
-└── page.tsx                 # 主畫面與狀態：匯入 / 手動分組 / AI 分組佇列 / 辨識 / 複製
+├── globals.css              # Tailwind v4 入口
+├── layout.tsx               # 全站版面：側邊欄 + 內容
+├── Sidebar.tsx              # 側邊欄（桌機固定、手機抽屜）
+└── photo/
+    ├── page.tsx             # 主畫面與狀態：匯入 / 手動分組 / AI 分組佇列 / 辨識 / 複製
+    └── components/
+        ├── PhotoTile.tsx    # 照片縮圖（勾選 / 移除 / 放大）
+        └── ProductCard.tsx  # 商品卡（照片組 + 商品資訊）
 lib/
 ├── api.ts                   # POST + 429/5xx 指數退避重試
 ├── compress.ts              # 客戶端 resize + JPEG 壓縮 + base64
 ├── files.ts                 # 檔案、資料夾、拖放（遞迴展開資料夾）匯入
+├── projects.ts              # 側邊欄與首頁共用的項目清單
 └── types.ts                 # 共用型別
 ```
 
@@ -125,6 +145,6 @@ lib/
 
 - **`GEMINI_API_KEY is not configured`**：`.env.local` 沒填或 dev server 沒重啟。
 - **圖片太大上傳失敗**：壓縮在 `lib/compress.ts`，可調整 `MAX_DIMENSION` / `JPEG_QUALITY`。
-- **Vercel 上 504（AI 分類）**：一批照片太多時回應會變慢，調小 `app/page.tsx` 的 `GROUP_MAX_PER_CALL`。
+- **Vercel 上 504（AI 分類）**：一批照片太多時回應會變慢，調小 `app/photo/page.tsx` 的 `GROUP_MAX_PER_CALL`。
 - **HEIC 照片顯示/讀取失敗**：Chrome 無法解碼 HEIC，請在手機設定改存 JPEG 或用 Safari。
 - **分組不準**：調整 `app/api/group/route.ts` 的 `PROMPT`；辨識結果偏籠統則調整 `app/api/recognize/route.ts`。
