@@ -1,19 +1,43 @@
 # Photo AI Recognition Demo
 
-驗證「批次拍照 → AI 自動辨識物品生成清單」技術可行性的網頁 demo。
+驗證「批次匯入商品照片 → 分組成商品（手動 / AI）→ AI 辨識商品資訊生成清單」技術可行性的網頁 demo。
 
 - **框架**：Next.js 15（App Router）+ TypeScript + Tailwind CSS v4
 - **AI**：Google Gemini `gemini-2.5-flash`（Vision，JSON 結構化輸出）
 - **部署目標**：Vercel
 
-## 功能
+## 流程
 
-1. 一次選多張照片（手機可開相機、桌機可選檔案）
-2. 上傳後顯示縮圖預覽，可逐張移除或全部清除
-3. 「開始辨識」按鈕：每張照片並行送一次 Gemini 呼叫
-4. 客戶端先壓縮（最長邊 1280px、JPEG 0.8）再上傳，避免手機原圖過大
-5. Gemini 以 JSON Schema 強制回傳 `{ items: [{ name, category, confidence }] }`
-6. 合併清單依 `category` 分組顯示，每筆標示來源照片與信心度
+```
+① 匯入照片 ──► ② 分成商品（一個商品 = 多張照片）──► ③ 辨識商品資訊 → 勾選複製清單
+                 ├ 階段 1：手動勾選照片 →「建立商品」
+                 ├ 階段 2-a：開啟「匯入後自動 AI 分類」，匯入完立即自動配對
+                 └ 階段 2-b：關閉自動，匯入後按「AI 自動分類」再配對
+```
+
+### ① 匯入
+
+- **選照片**：一次多選檔案。
+- **加入資料夾**：選一個資料夾（含子資料夾）匯入；可重複點選，累加多個資料夾。
+  > 瀏覽器的資料夾選擇視窗一次只能選一個資料夾，所以用「重複加入」達成多選。
+- **拖放**（桌機）：可一次把多個資料夾＋檔案拖進頁面，資料夾會遞迴展開。
+- 非圖片檔、`.DS_Store` 等隱藏檔會略過；同一檔案（資料夾＋檔名＋大小＋修改時間相同）重複匯入會自動略過。
+- 依資料夾 → 檔名自然排序（`IMG_2` 在 `IMG_10` 前），貼近拍攝順序，也是 AI 配對的重要線索。
+
+### ② 分成商品
+
+- **階段 1 手動**：在「未分類照片」點選多張（可用「全選此組」整個資料夾勾選）→ 底部「建立商品」。
+- **階段 2 AI 自動分類**：只做「照片配對」——判斷哪些照片是同一件實體商品（含吊牌、標籤、細節、瑕疵特寫），**不產生商品資訊**。
+  - 2-a：勾選「匯入後自動 AI 分類」（設定存在瀏覽器 localStorage），每次匯入完自動對新匯入的照片配對。
+  - 2-b：不勾選，匯入後按「🤖 AI 自動分類」，對目前所有未分類照片配對。
+  - 已手動建立的商品不會被 AI 動到；AI 處理中的照片暫時不能勾選。
+- **修正分組**：商品卡上的照片也能勾選 → 按其他商品的「移入已選」搬過去，或「建立商品」拆出新商品；✕ 移回未分類；「拆散」整組放回。
+
+### ③ 辨識商品資訊
+
+- 每個商品送最多 6 張照片（1024px）給 Gemini，綜合所有角度回傳一筆 `{ name, category, brand, confidence }`。
+- 商品的照片組成改變後，已辨識的資訊會清掉，需重新辨識。
+- 勾選商品 → 「複製勾選」得到 `名稱（品牌）` 一行一筆的清單。
 
 ## 取得 Gemini API Key
 
@@ -37,7 +61,7 @@ npm run dev
 
 打開 http://localhost:3000 即可使用。
 
-> 環境變數只在 server 端讀取（`app/api/recognize/route.ts`），不會暴露到瀏覽器。
+> 環境變數只在 server 端讀取（`app/api/*/route.ts`），不會暴露到瀏覽器。
 
 ## 部署到 Vercel
 
@@ -66,32 +90,41 @@ vercel --prod
 
 ```
 app/
-├── api/recognize/route.ts   # Gemini 呼叫，僅伺服器端讀 GEMINI_API_KEY
-├── globals.css              # Tailwind v4 入口
+├── api/group/route.ts       # 階段 2：多張照片 → 依「同一件商品」分組（只回傳 index 分組）
+├── api/recognize/route.ts   # 階段 3：同一商品的多張照片 → 商品資訊
+├── components/
+│   ├── PhotoTile.tsx        # 照片縮圖（勾選 / 移除 / 放大）
+│   └── ProductCard.tsx      # 商品卡（照片組 + 商品資訊）
+├── globals.css
 ├── layout.tsx
-└── page.tsx                 # 主畫面：上傳 / 預覽 / 辨識 / 合併清單
+└── page.tsx                 # 主畫面與狀態：匯入 / 手動分組 / AI 分組佇列 / 辨識 / 複製
 lib/
+├── api.ts                   # POST + 429/5xx 指數退避重試
 ├── compress.ts              # 客戶端 resize + JPEG 壓縮 + base64
+├── files.ts                 # 檔案、資料夾、拖放（遞迴展開資料夾）匯入
 └── types.ts                 # 共用型別
 ```
 
 ## 設計取捨
 
-- **每張照片一次呼叫，並行送**：錯誤可單張處理、可顯示每張進度，比批次合併單一呼叫好除錯。
+- **分組與辨識拆成兩支 API**：分組只需要比對外觀，用 512px 小圖、一次送一批；辨識才需要看清吊牌文字，用 1024px。分組錯了可以先手動修正，再花 token 辨識。
+- **AI 分組分批**：每批最多 24 張、base64 總量 ≤ 3MB（Vercel body 上限 4.5MB）。批次邊界可能切開同一商品，所以每批「最後一組」不先定案，帶到下一批開頭重新配對。
+- **以使用者操作為準**：AI 回來時，若照片已被手動分組或刪除就略過；辨識回來時，若商品照片組成已改變就丟棄結果。
+- **server 端正規化分組結果**：確保每張照片恰好出現一次（去重、補上遺漏的單張）。
 - **客端壓縮再 base64**：手機原圖常 5–10 MB，直送會撞 Vercel body 限制與拖慢回應。
-- **JSON Schema 強制回傳格式**：用 Gemini 的 `responseSchema`，免去 prompt-engineering 解析失敗風險。
-- **依 category 分組、組內保留每筆**：呈現「清單」直覺；同物品出現多張照片不去重，因為來源資訊本身有用。
+- **JSON Schema 強制回傳格式**：用 Gemini 的 `responseSchema`，免去解析失敗風險。
 
 ## 可能的下一步
 
-- 編輯 / 刪除清單項目、匯出 CSV
-- 同名物品自動聚合計數（目前刻意不做）
-- 改成單一呼叫多圖以省 token
-- 加上拖曳上傳、PWA 離線快取
+- 編輯商品資訊、匯出 CSV
+- 自動分類時把新照片也拿去跟「既有商品」比對（目前只在新照片之間配對）
+- 商品卡之間拖曳搬移照片
+- PWA 離線快取
 
 ## 疑難排解
 
 - **`GEMINI_API_KEY is not configured`**：`.env.local` 沒填或 dev server 沒重啟。
 - **圖片太大上傳失敗**：壓縮在 `lib/compress.ts`，可調整 `MAX_DIMENSION` / `JPEG_QUALITY`。
-- **Vercel 上 504**：`gemini-2.5-flash` 通常 < 10s 回應；若批次太多，可在 `recognizeAll` 加 concurrency 限制。
-- **辨識結果偏籠統**：在 `app/api/recognize/route.ts` 的 `PROMPT` 加更多範例。
+- **Vercel 上 504（AI 分類）**：一批照片太多時回應會變慢，調小 `app/page.tsx` 的 `GROUP_MAX_PER_CALL`。
+- **HEIC 照片顯示/讀取失敗**：Chrome 無法解碼 HEIC，請在手機設定改存 JPEG 或用 Safari。
+- **分組不準**：調整 `app/api/group/route.ts` 的 `PROMPT`；辨識結果偏籠統則調整 `app/api/recognize/route.ts`。

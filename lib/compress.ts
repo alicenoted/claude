@@ -1,6 +1,11 @@
 const MAX_DIMENSION = 1280;
 const JPEG_QUALITY = 0.8;
 
+export interface CompressOptions {
+  maxDimension?: number;
+  quality?: number;
+}
+
 export interface CompressedImage {
   base64: string;
   mimeType: string;
@@ -9,11 +14,14 @@ export interface CompressedImage {
   byteLength: number;
 }
 
-export async function compressImage(file: File): Promise<CompressedImage> {
+export async function compressImage(
+  file: File,
+  { maxDimension = MAX_DIMENSION, quality = JPEG_QUALITY }: CompressOptions = {}
+): Promise<CompressedImage> {
   const bitmap = await createImageBitmap(file);
   const { width: srcW, height: srcH } = bitmap;
 
-  const scale = Math.min(1, MAX_DIMENSION / Math.max(srcW, srcH));
+  const scale = Math.min(1, maxDimension / Math.max(srcW, srcH));
   const dstW = Math.round(srcW * scale);
   const dstH = Math.round(srcH * scale);
 
@@ -38,12 +46,12 @@ export async function compressImage(file: File): Promise<CompressedImage> {
 
   const blob: Blob =
     canvas instanceof OffscreenCanvas
-      ? await canvas.convertToBlob({ type: "image/jpeg", quality: JPEG_QUALITY })
+      ? await canvas.convertToBlob({ type: "image/jpeg", quality })
       : await new Promise<Blob>((resolve, reject) => {
           (canvas as HTMLCanvasElement).toBlob(
             (b) => (b ? resolve(b) : reject(new Error("toBlob failed"))),
             "image/jpeg",
-            JPEG_QUALITY
+            quality
           );
         });
 

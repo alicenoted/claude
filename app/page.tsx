@@ -1,192 +1,422 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { compressImage } from "@/lib/compress";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { compressImage, type CompressedImage } from "@/lib/compress";
+import { postJsonWithRetry } from "@/lib/api";
+import {
+  fileKey,
+  fromDataTransfer,
+  fromFileList,
+  sortImported,
+  type ImportedFile,
+} from "@/lib/files";
 import type {
-  PhotoState,
-  RecognizedItem,
+  GroupResponseBody,
+  Photo,
+  Product,
   RecognizeResponseBody,
 } from "@/lib/types";
+import { PhotoTile } from "./components/PhotoTile";
+import { ProductCard } from "./components/ProductCard";
 
-interface GroupedItem {
-  id: string;
-  item: RecognizedItem;
-  photoIndex: number;
+/** AI 分組：每張縮成 512px 送出，夠判斷外觀又省流量 */
+const GROUP_DIM = 512;
+const GROUP_QUALITY = 0.7;
+/** 一次 API 呼叫最多幾張；更多則分批，批次邊界的商品會帶到下一批重新配對 */
+const GROUP_MAX_PER_CALL = 24;
+/** 每次呼叫 base64 總量上限（Vercel request body 上限約 4.5MB） */
+const GROUP_BYTE_BUDGET = 3_000_000;
+/** 商品資訊辨識：每個商品最多送幾張、尺寸 */
+const RECOG_DIM = 1024;
+const RECOG_QUALITY = 0.8;
+const RECOG_MAX_PHOTOS = 6;
+
+const AUTO_GROUP_KEY = "photo-demo:autoGroupOnImport";
+
+let seq = 0;
+const newId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
+
+/** 照片組成有變就清掉已辨識的商品資訊（需要重新辨識）。 */
+function withPhotoIds(p: Product, photoIds: string[]): Product {
+  if (
+    photoIds.length === p.photoIds.length &&
+    photoIds.every((id, i) => id === p.photoIds[i])
+  ) {
+    return p;
+  }
+  return {
+    ...p,
+    photoIds,
+    info: undefined,
+    infoStatus: "idle",
+    infoError: undefined,
+  };
 }
 
-interface CategoryGroup {
-  category: string;
-  items: GroupedItem[];
-}
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function Home() {
-  const [photos, setPhotos] = useState<PhotoState[]>([]);
-  const [running, setRunning] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [copiedAt, setCopiedAt] = useState<number>(0);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [selectedPhotos, setSelectedPhotos] = useState<Set<string>>(new Set());
+  const [checkedProducts, setCheckedProducts] = useState<Set<string>>(
+    new Set()
+  );
+  const [autoGroup, setAutoGroup] = useState(false);
+  const [groupingIds, setGroupingIds] = useState<Set<string>>(new Set());
+  const [groupProgress, setGroupProgress] = useState({ done: 0, total: 0 });
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const [photoErrors, setPhotoErrors] = useState<Record<string, string>>({});
+  const [recognizing, setRecognizing] = useState(false);
+  const [zoomId, setZoomId] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const [copiedAt, setCopiedAt] = useState(0);
+
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const addFiles = useCallback((files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const next: PhotoState[] = [];
-    for (const file of Array.from(files)) {
-      if (!file.type.startsWith("image/")) continue;
-      next.push({
-        id: `${file.name}-${file.lastModified}-${Math.random()
-          .toString(36)
-          .slice(2, 8)}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        status: "pending",
-      });
-    }
-    setPhotos((prev) => [...prev, ...next]);
+  // 非同步工作（AI 分組 / 辨識）需要讀到最新狀態，用 ref 同步一份
+  const photosRef = useRef<Photo[]>([]);
+  const productsRef = useRef<Product[]>([]);
+  const autoGroupRef = useRef(false);
+  const groupingIdsRef = useRef<Set<string>>(new Set());
+  const groupChainRef = useRef<Promise<void>>(Promise.resolve());
+  const compressCacheRef = useRef(new Map<string, Promise<CompressedImage>>());
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(AUTO_GROUP_KEY) === "1";
+    autoGroupRef.current = saved;
+    setAutoGroup(saved);
   }, []);
 
-  const removePhoto = useCallback((id: string) => {
-    setPhotos((prev) => {
-      const target = prev.find((p) => p.id === id);
-      if (target) URL.revokeObjectURL(target.previewUrl);
-      return prev.filter((p) => p.id !== id);
+  const changeAutoGroup = useCallback((on: boolean) => {
+    autoGroupRef.current = on;
+    setAutoGroup(on);
+    window.localStorage.setItem(AUTO_GROUP_KEY, on ? "1" : "0");
+  }, []);
+
+  // ---------- 衍生資料 ----------
+
+  const photoById = useMemo(
+    () => new Map(photos.map((p) => [p.id, p])),
+    [photos]
+  );
+  const productOfPhoto = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const prod of products) for (const id of prod.photoIds) m.set(id, prod.id);
+    return m;
+  }, [products]);
+  const pool = useMemo(
+    () => photos.filter((p) => !productOfPhoto.has(p.id)),
+    [photos, productOfPhoto]
+  );
+  const poolByFolder = useMemo(() => {
+    const m = new Map<string, Photo[]>();
+    for (const p of pool) {
+      if (!m.has(p.folder)) m.set(p.folder, []);
+      m.get(p.folder)!.push(p);
+    }
+    return Array.from(m.entries());
+  }, [pool]);
+  const groupablePool = pool.filter((p) => !groupingIds.has(p.id));
+  const grouping = groupingIds.size > 0;
+
+  // ---------- 共用工具 ----------
+
+  const getCompressed = useCallback(
+    (photo: Photo, maxDimension: number, quality: number) => {
+      const key = `${photo.id}@${maxDimension}`;
+      const cache = compressCacheRef.current;
+      let job = cache.get(key);
+      if (!job) {
+        job = compressImage(photo.file, { maxDimension, quality });
+        job.catch(() => cache.delete(key));
+        cache.set(key, job);
+      }
+      return job;
+    },
+    []
+  );
+
+  const isUngrouped = useCallback((id: string) => {
+    if (!photosRef.current.some((p) => p.id === id)) return false;
+    return !productsRef.current.some((prod) => prod.photoIds.includes(id));
+  }, []);
+
+  // ---------- 階段 2：AI 自動分組 ----------
+
+  const finishGrouping = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    for (const id of ids) groupingIdsRef.current.delete(id);
+    setGroupingIds(new Set(groupingIdsRef.current));
+    setGroupProgress((p) => ({ ...p, done: p.done + ids.length }));
+  }, []);
+
+  const commitAiGroups = useCallback((groups: string[][]) => {
+    const ids = groups.map(() => newId("prd"));
+    setProducts((prev) => {
+      const assigned = new Set(prev.flatMap((p) => p.photoIds));
+      const present = new Set(photosRef.current.map((p) => p.id));
+      const added: Product[] = [];
+      groups.forEach((g, i) => {
+        // 使用者可能在 AI 處理期間手動分組或刪除照片，以使用者為準
+        const photoIds = g.filter((id) => present.has(id) && !assigned.has(id));
+        if (photoIds.length === 0) return;
+        photoIds.forEach((id) => assigned.add(id));
+        added.push({ id: ids[i], photoIds, source: "ai", infoStatus: "idle" });
+      });
+      return added.length > 0 ? [...prev, ...added] : prev;
     });
-    setSelected((prev) => {
+  }, []);
+
+  const runGroupingJob = useCallback(
+    async (order: string[]) => {
+      let idx = 0;
+      let carry: string[] = [];
+
+      while (idx < order.length || carry.length > 0) {
+        const chunk: { id: string; img: CompressedImage; name: string }[] = [];
+        let bytes = 0;
+
+        // 上一批尾端那組（可能被批次邊界切開）放到這批開頭重新配對
+        for (const id of carry) {
+          const photo = photosRef.current.find((p) => p.id === id);
+          if (!photo || !isUngrouped(id)) {
+            finishGrouping([id]);
+            continue;
+          }
+          const img = await getCompressed(photo, GROUP_DIM, GROUP_QUALITY);
+          chunk.push({ id, img, name: photo.name });
+          bytes += img.base64.length;
+        }
+        carry = [];
+
+        while (idx < order.length && chunk.length < GROUP_MAX_PER_CALL) {
+          const id = order[idx];
+          const photo = photosRef.current.find((p) => p.id === id);
+          if (!photo || !isUngrouped(id)) {
+            idx++;
+            finishGrouping([id]);
+            continue;
+          }
+          let img: CompressedImage;
+          try {
+            img = await getCompressed(photo, GROUP_DIM, GROUP_QUALITY);
+          } catch (e) {
+            idx++;
+            setPhotoErrors((prev) => ({ ...prev, [id]: `無法讀取：${errMsg(e)}` }));
+            finishGrouping([id]);
+            continue;
+          }
+          if (chunk.length > 0 && bytes + img.base64.length > GROUP_BYTE_BUDGET) {
+            break;
+          }
+          chunk.push({ id, img, name: photo.name });
+          bytes += img.base64.length;
+          idx++;
+        }
+
+        if (chunk.length === 0) continue;
+        const hasMore = idx < order.length;
+
+        try {
+          const res = await postJsonWithRetry<GroupResponseBody>("/api/group", {
+            images: chunk.map((c) => ({
+              data: c.img.base64,
+              mimeType: c.img.mimeType,
+              name: c.name,
+            })),
+          });
+          let groups = res.groups
+            .map((g) => g.map((i) => chunk[i]?.id).filter((id): id is string => !!id))
+            .filter((g) => g.length > 0);
+
+          if (hasMore) {
+            const lastId = chunk[chunk.length - 1].id;
+            const tail = groups.find((g) => g.includes(lastId));
+            if (tail && tail.length <= Math.floor(chunk.length / 2)) {
+              carry = tail;
+              groups = groups.filter((g) => g !== tail);
+            }
+          }
+
+          commitAiGroups(groups);
+          finishGrouping(groups.flat());
+          // 模型漏掉的照片（理論上 server 已補齊）留在未分類
+          const covered = new Set([...groups.flat(), ...carry]);
+          finishGrouping(chunk.map((c) => c.id).filter((id) => !covered.has(id)));
+        } catch (e) {
+          setGroupError(errMsg(e));
+          finishGrouping(chunk.map((c) => c.id));
+        }
+      }
+    },
+    [commitAiGroups, finishGrouping, getCompressed, isUngrouped]
+  );
+
+  const enqueueGrouping = useCallback(
+    (ids: string[]) => {
+      const fresh = ids.filter((id) => !groupingIdsRef.current.has(id));
+      if (fresh.length === 0) return;
+      const wasIdle = groupingIdsRef.current.size === 0;
+      fresh.forEach((id) => groupingIdsRef.current.add(id));
+      setGroupingIds(new Set(groupingIdsRef.current));
+      setGroupProgress((p) =>
+        wasIdle
+          ? { done: 0, total: fresh.length }
+          : { ...p, total: p.total + fresh.length }
+      );
+      if (wasIdle) setGroupError(null);
+      groupChainRef.current = groupChainRef.current
+        .then(() => runGroupingJob(fresh))
+        .catch((e) => setGroupError(errMsg(e)));
+    },
+    [runGroupingJob]
+  );
+
+  const groupPool = useCallback(() => {
+    enqueueGrouping(groupablePool.map((p) => p.id));
+  }, [enqueueGrouping, groupablePool]);
+
+  // ---------- 階段 0：匯入 ----------
+
+  const addImported = useCallback(
+    (files: ImportedFile[]) => {
+      if (files.length === 0) {
+        setImportNote("沒有找到可匯入的圖片檔");
+        return;
+      }
+      const existing = new Set(photosRef.current.map((p) => p.key));
+      const next: Photo[] = [];
+      let dup = 0;
+      for (const f of sortImported(files)) {
+        const key = fileKey(f);
+        if (existing.has(key)) {
+          dup++;
+          continue;
+        }
+        existing.add(key);
+        next.push({
+          id: newId("img"),
+          key,
+          file: f.file,
+          name: f.file.name,
+          folder: f.folder,
+          previewUrl: URL.createObjectURL(f.file),
+        });
+      }
+      const folders = new Set(next.map((p) => p.folder).filter(Boolean)).size;
+      setImportNote(
+        `已匯入 ${next.length} 張` +
+          (folders > 0 ? `（${folders} 個資料夾）` : "") +
+          (dup > 0 ? `，略過重複 ${dup} 張` : "")
+      );
+      if (next.length === 0) return;
+
+      photosRef.current = [...photosRef.current, ...next];
+      setPhotos(photosRef.current);
+      if (autoGroupRef.current) enqueueGrouping(next.map((p) => p.id));
+    },
+    [enqueueGrouping]
+  );
+
+  // 拖放：可一次拖入多個資料夾 + 檔案
+  const addImportedRef = useRef(addImported);
+  useEffect(() => {
+    addImportedRef.current = addImported;
+  }, [addImported]);
+
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) =>
+      Array.from(e.dataTransfer?.types ?? []).includes("Files");
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      setDragging(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault();
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e) || !e.dataTransfer) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      fromDataTransfer(e.dataTransfer)
+        .then((files) => addImportedRef.current(files))
+        .catch((err) => setImportNote(`匯入失敗：${errMsg(err)}`));
+    };
+    document.addEventListener("dragenter", onEnter);
+    document.addEventListener("dragover", onOver);
+    document.addEventListener("dragleave", onLeave);
+    document.addEventListener("drop", onDrop);
+    return () => {
+      document.removeEventListener("dragenter", onEnter);
+      document.removeEventListener("dragover", onOver);
+      document.removeEventListener("dragleave", onLeave);
+      document.removeEventListener("drop", onDrop);
+    };
+  }, []);
+
+  // ---------- 照片 / 商品操作 ----------
+
+  const deletePhoto = useCallback((id: string) => {
+    const target = photosRef.current.find((p) => p.id === id);
+    if (target) URL.revokeObjectURL(target.previewUrl);
+    photosRef.current = photosRef.current.filter((p) => p.id !== id);
+    setPhotos(photosRef.current);
+    setProducts((prev) =>
+      prev
+        .map((p) =>
+          p.photoIds.includes(id)
+            ? withPhotoIds(p, p.photoIds.filter((x) => x !== id))
+            : p
+        )
+        .filter((p) => p.photoIds.length > 0)
+    );
+    setSelectedPhotos((prev) => {
+      if (!prev.has(id)) return prev;
       const next = new Set(prev);
-      for (const key of prev) if (key.startsWith(`${id}:`)) next.delete(key);
+      next.delete(id);
       return next;
     });
+    for (const key of compressCacheRef.current.keys()) {
+      if (key.startsWith(`${id}@`)) compressCacheRef.current.delete(key);
+    }
   }, []);
 
   const clearAll = useCallback(() => {
-    setPhotos((prev) => {
-      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-      return [];
-    });
-    setSelected(new Set());
+    photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    photosRef.current = [];
+    setPhotos([]);
+    setProducts([]);
+    setSelectedPhotos(new Set());
+    setCheckedProducts(new Set());
+    setPhotoErrors({});
+    setImportNote(null);
+    setGroupError(null);
+    compressCacheRef.current.clear();
   }, []);
 
-  const recognizeAll = useCallback(async () => {
-    if (running || photos.length === 0) return;
-    setRunning(true);
-
-    setPhotos((prev) =>
-      prev.map((p) =>
-        p.status === "done" ? p : { ...p, status: "compressing", error: undefined }
-      )
-    );
-
-    const targets = photos.filter((p) => p.status !== "done");
-
-    const processOne = async (photo: PhotoState) => {
-      try {
-        const compressed = await compressImage(photo.file);
-        setPhotos((prev) =>
-          prev.map((p) =>
-            p.id === photo.id ? { ...p, status: "recognizing" } : p
-          )
-        );
-
-        const maxAttempts = 4;
-        let lastError = "";
-        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-          const res = await fetch("/api/recognize", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              image: compressed.base64,
-              mimeType: compressed.mimeType,
-            }),
-          });
-
-          if (res.ok) {
-            const data = (await res.json()) as RecognizeResponseBody;
-            setPhotos((prev) =>
-              prev.map((p) =>
-                p.id === photo.id
-                  ? { ...p, status: "done", items: data.items }
-                  : p
-              )
-            );
-            return;
-          }
-
-          const errBody = (await res.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          lastError = errBody.error ?? `HTTP ${res.status}`;
-
-          const isRateLimit =
-            res.status === 429 || /\b429\b/.test(lastError);
-          const isServerErr =
-            res.status >= 500 || /\b5\d\d\b/.test(lastError);
-          if ((!isRateLimit && !isServerErr) || attempt === maxAttempts) break;
-
-          const baseMs = isRateLimit ? 7000 : 1500;
-          const backoffMs = baseMs * 2 ** (attempt - 1) + Math.random() * 1000;
-          await new Promise((r) => setTimeout(r, backoffMs));
-        }
-        throw new Error(lastError || "Unknown error");
-      } catch (err) {
-        const message = err instanceof Error ? err.message : "Unknown error";
-        setPhotos((prev) =>
-          prev.map((p) =>
-            p.id === photo.id ? { ...p, status: "error", error: message } : p
-          )
-        );
-      }
-    };
-
-    const concurrency = 1;
-    const queue = [...targets];
-    const workers = Array.from(
-      { length: Math.min(concurrency, queue.length) },
-      async () => {
-        while (queue.length > 0) {
-          const next = queue.shift();
-          if (!next) break;
-          await processOne(next);
-        }
-      }
-    );
-    await Promise.all(workers);
-
-    setRunning(false);
-  }, [photos, running]);
-
-  const grouped = useMemo<CategoryGroup[]>(() => {
-    const map = new Map<string, GroupedItem[]>();
-    photos.forEach((photo, photoIndex) => {
-      photo.items?.forEach((item, j) => {
-        const cat = item.category || "其他";
-        if (!map.has(cat)) map.set(cat, []);
-        map.get(cat)!.push({
-          id: `${photo.id}:${j}`,
-          item,
-          photoIndex,
-        });
-      });
-    });
-    return Array.from(map.entries())
-      .map(([category, items]) => ({
-        category,
-        items: items.sort((a, b) => b.item.confidence - a.item.confidence),
-      }))
-      .sort((a, b) => b.items.length - a.items.length);
-  }, [photos]);
-
-  const allIds = useMemo(
-    () => grouped.flatMap((g) => g.items.map((i) => i.id)),
-    [grouped]
-  );
-  const totalItems = allIds.length;
-  const selectedCount = allIds.reduce(
-    (n, id) => n + (selected.has(id) ? 1 : 0),
-    0
-  );
-  const allSelected = totalItems > 0 && selectedCount === totalItems;
-
-  const toggleOne = useCallback((id: string) => {
-    setSelected((prev) => {
+  const togglePhoto = useCallback((id: string) => {
+    setSelectedPhotos((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -194,78 +424,218 @@ export default function Home() {
     });
   }, []);
 
-  const toggleAll = useCallback(() => {
-    setSelected((prev) => {
-      if (prev.size > 0) return new Set();
-      return new Set(allIds);
-    });
-  }, [allIds]);
+  const toggleFolder = useCallback(
+    (folderPhotos: Photo[]) => {
+      const ids = folderPhotos
+        .map((p) => p.id)
+        .filter((id) => !groupingIds.has(id));
+      setSelectedPhotos((prev) => {
+        const next = new Set(prev);
+        const allOn = ids.every((id) => next.has(id));
+        ids.forEach((id) => (allOn ? next.delete(id) : next.add(id)));
+        return next;
+      });
+    },
+    [groupingIds]
+  );
 
-  const toggleCategory = useCallback((group: CategoryGroup) => {
-    setSelected((prev) => {
+  /** 把已勾選的照片移到指定商品；沒有指定就建立新商品（階段 1）。 */
+  const moveSelected = useCallback(
+    (targetProductId?: string) => {
+      const ids = photos
+        .map((p) => p.id)
+        .filter((id) => selectedPhotos.has(id) && !groupingIds.has(id));
+      if (ids.length === 0) return;
+      const moving = new Set(ids);
+      const createdId = newId("prd");
+
+      setProducts((prev) => {
+        const next: Product[] = [];
+        for (const p of prev) {
+          if (p.id === targetProductId) {
+            const keep = p.photoIds.filter((id) => !moving.has(id));
+            next.push(withPhotoIds(p, [...keep, ...ids]));
+            continue;
+          }
+          const keep = p.photoIds.filter((id) => !moving.has(id));
+          if (keep.length > 0) next.push(withPhotoIds(p, keep));
+        }
+        if (!targetProductId) {
+          next.push({
+            id: createdId,
+            photoIds: ids,
+            source: "manual",
+            infoStatus: "idle",
+          });
+        }
+        return next;
+      });
+      setSelectedPhotos(new Set());
+    },
+    [photos, selectedPhotos, groupingIds]
+  );
+
+  const removeFromProduct = useCallback((productId: string, photoId: string) => {
+    setProducts((prev) =>
+      prev
+        .map((p) =>
+          p.id === productId
+            ? withPhotoIds(p, p.photoIds.filter((id) => id !== photoId))
+            : p
+        )
+        .filter((p) => p.photoIds.length > 0)
+    );
+  }, []);
+
+  const dissolveProduct = useCallback((productId: string) => {
+    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    setCheckedProducts((prev) => {
+      if (!prev.has(productId)) return prev;
       const next = new Set(prev);
-      const allOn = group.items.every((i) => next.has(i.id));
-      if (allOn) {
-        group.items.forEach((i) => next.delete(i.id));
-      } else {
-        group.items.forEach((i) => next.add(i.id));
-      }
+      next.delete(productId);
       return next;
     });
   }, []);
 
-  const copySelected = useCallback(async () => {
-    if (selectedCount === 0) return;
-    const lines: string[] = [];
-    for (const group of grouped) {
-      for (const { id, item } of group.items) {
-        if (!selected.has(id)) continue;
-        const brand = item.brand?.trim();
-        lines.push(brand ? `${item.name}（${brand}）` : item.name);
+  // ---------- 階段 3：辨識商品資訊 ----------
+
+  const pendingInfo = products.filter((p) => p.infoStatus !== "done");
+
+  const recognizeProducts = useCallback(async () => {
+    if (recognizing) return;
+    setRecognizing(true);
+    const targets = productsRef.current
+      .filter((p) => p.infoStatus !== "done")
+      .map((p) => p.id);
+
+    for (const pid of targets) {
+      const prod = productsRef.current.find((p) => p.id === pid);
+      if (!prod || prod.infoStatus === "done") continue;
+      const signature = prod.photoIds.join(",");
+      const update = (patch: Partial<Product>) =>
+        setProducts((prev) =>
+          prev.map((p) =>
+            // 辨識期間照片組成被改過，就丟棄這次結果
+            p.id === pid && p.photoIds.join(",") === signature
+              ? { ...p, ...patch }
+              : p
+          )
+        );
+
+      update({ infoStatus: "running", infoError: undefined });
+      try {
+        const images = [];
+        for (const id of prod.photoIds.slice(0, RECOG_MAX_PHOTOS)) {
+          const photo = photosRef.current.find((p) => p.id === id);
+          if (!photo) continue;
+          const img = await getCompressed(photo, RECOG_DIM, RECOG_QUALITY);
+          images.push({ data: img.base64, mimeType: img.mimeType });
+        }
+        const res = await postJsonWithRetry<RecognizeResponseBody>(
+          "/api/recognize",
+          { images }
+        );
+        update({ info: res.product, infoStatus: "done" });
+      } catch (e) {
+        update({ infoStatus: "error", infoError: errMsg(e) });
       }
     }
+    setRecognizing(false);
+  }, [recognizing, getCompressed]);
+
+  // ---------- 複製清單 ----------
+
+  const recognizedProducts = products.filter(
+    (p) => p.infoStatus === "done" && p.info
+  );
+  const checkedCount = recognizedProducts.filter((p) =>
+    checkedProducts.has(p.id)
+  ).length;
+  const allChecked =
+    recognizedProducts.length > 0 && checkedCount === recognizedProducts.length;
+
+  const toggleChecked = useCallback((id: string) => {
+    setCheckedProducts((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const toggleAllChecked = useCallback(() => {
+    setCheckedProducts(
+      allChecked ? new Set() : new Set(recognizedProducts.map((p) => p.id))
+    );
+  }, [allChecked, recognizedProducts]);
+
+  const copyChecked = useCallback(async () => {
+    const lines = recognizedProducts
+      .filter((p) => checkedProducts.has(p.id))
+      .map((p) => {
+        const brand = p.info!.brand?.trim();
+        return brand ? `${p.info!.name}（${brand}）` : p.info!.name;
+      });
+    if (lines.length === 0) return;
     const text = lines.join("\n");
     try {
       await navigator.clipboard.writeText(text);
       setCopiedAt(Date.now());
     } catch {
-      // Fallback: open a textarea modal? For now, just alert.
       window.prompt("無法自動複製，請手動複製以下內容：", text);
     }
-  }, [grouped, selected, selectedCount]);
+  }, [recognizedProducts, checkedProducts]);
 
-  const hasAnyDone = photos.some((p) => p.status === "done");
-  const allDone = photos.length > 0 && photos.every((p) => p.status === "done");
   const justCopied = copiedAt > 0 && Date.now() - copiedAt < 2000;
+
+  // ---------- 放大檢視 ----------
+
+  const zoomPhoto = zoomId ? photoById.get(zoomId) : undefined;
+  useEffect(() => {
+    if (!zoomId) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setZoomId(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomId]);
+
+  const selectedCount = selectedPhotos.size;
+  const busy = grouping || recognizing;
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10 pb-32">
       <header className="mb-6">
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-          家用品盤點 → 二手販售清單
+          二手商品照片整理
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-          拍家裡的東西，AI 列出可販售物品。勾選後複製清單貼到上架平台。
+          匯入照片 → 把同一件商品的多張照片分成一組（手動勾選或 AI 自動配對）→ 辨識商品資訊並複製清單。
         </p>
       </header>
 
+      {/* ---------- 1. 匯入 ---------- */}
       <section className="space-y-3">
-        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-row">
+        <h2 className="text-sm font-semibold text-neutral-500">① 匯入照片</h2>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => cameraInputRef.current?.click()}
-            disabled={running}
-            className="rounded-lg bg-neutral-900 text-white px-4 py-3 text-sm font-medium disabled:opacity-50 dark:bg-white dark:text-neutral-900"
+            className="rounded-lg bg-neutral-900 text-white px-3 py-3 text-sm font-medium dark:bg-white dark:text-neutral-900"
           >
             📷 拍照
           </button>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={running}
-            className="rounded-lg border border-neutral-300 px-4 py-3 text-sm font-medium disabled:opacity-50 dark:border-neutral-700"
+            className="rounded-lg border border-neutral-300 px-3 py-3 text-sm font-medium dark:border-neutral-700"
           >
             🖼️ 選照片
+          </button>
+          <button
+            type="button"
+            onClick={() => folderInputRef.current?.click()}
+            className="rounded-lg border border-neutral-300 px-3 py-3 text-sm font-medium dark:border-neutral-700"
+          >
+            📁 加入資料夾
           </button>
           <input
             ref={cameraInputRef}
@@ -274,7 +644,7 @@ export default function Home() {
             capture="environment"
             className="hidden"
             onChange={(e) => {
-              addFiles(e.target.files);
+              addImported(fromFileList(e.target.files));
               e.target.value = "";
             }}
           />
@@ -285,240 +655,283 @@ export default function Home() {
             multiple
             className="hidden"
             onChange={(e) => {
-              addFiles(e.target.files);
+              addImported(fromFileList(e.target.files));
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={folderInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+            onChange={(e) => {
+              addImported(fromFileList(e.target.files));
               e.target.value = "";
             }}
           />
         </div>
+        <p className="text-xs text-neutral-500">
+          「選照片」可一次多選檔案；「加入資料夾」會連同子資料夾一起匯入，可重複點選累加多個資料夾。桌機也可以直接把多個資料夾／檔案一起拖進這個頁面。重複的檔案會自動略過。
+        </p>
 
-        {photos.length > 0 && (
-          <div className="flex items-center justify-between gap-3 pt-2">
-            <p className="text-sm text-neutral-600 dark:text-neutral-400">
-              已選 {photos.length} 張
+        <label className="flex items-start gap-3 rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-2.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={autoGroup}
+            onChange={(e) => changeAutoGroup(e.target.checked)}
+            className="mt-0.5 w-4 h-4 accent-violet-600 flex-shrink-0"
+          />
+          <span className="text-sm">
+            <span className="font-medium">匯入後自動 AI 分類</span>
+            <span className="block text-xs text-neutral-500">
+              開啟：每次匯入完立即自動把同一商品的照片配成一組。關閉：匯入後先手動勾選整理，需要時再按「AI 自動分類」。
+            </span>
+          </span>
+        </label>
+
+        {(photos.length > 0 || importNote) && (
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <p className="text-neutral-600 dark:text-neutral-400">
+              共 {photos.length} 張 · 未分類 {pool.length} · 商品 {products.length}
+              {importNote && (
+                <span className="text-neutral-400"> · {importNote}</span>
+              )}
             </p>
-            <button
-              type="button"
-              onClick={clearAll}
-              disabled={running}
-              className="text-sm text-neutral-500 underline disabled:opacity-50"
-            >
-              全部清除
-            </button>
-          </div>
-        )}
-
-        {photos.length > 0 && (
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-            {photos.map((photo, idx) => (
-              <PhotoThumb
-                key={photo.id}
-                photo={photo}
-                index={idx}
-                onRemove={() => removePhoto(photo.id)}
-                disabled={running}
-              />
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={recognizeAll}
-          disabled={running || photos.length === 0 || allDone}
-          className="w-full rounded-lg bg-blue-600 text-white px-4 py-4 text-base font-semibold disabled:opacity-50 hover:bg-blue-700 transition-colors"
-        >
-          {running
-            ? "辨識中…"
-            : allDone
-            ? "已全部完成"
-            : `🤖 開始辨識 (${photos.filter((p) => p.status !== "done").length})`}
-        </button>
-      </section>
-
-      {hasAnyDone && (
-        <section className="mt-8">
-          <div className="flex items-center justify-between mb-3 gap-3">
-            <h2 className="text-lg font-semibold">
-              盤點清單{" "}
-              <span className="text-neutral-500 font-normal">
-                （共 {totalItems} 項）
-              </span>
-            </h2>
-            {totalItems > 0 && (
+            {photos.length > 0 && (
               <button
                 type="button"
-                onClick={toggleAll}
-                className="text-sm text-blue-600 underline"
+                onClick={clearAll}
+                disabled={busy}
+                className="text-neutral-500 underline disabled:opacity-50 flex-shrink-0"
               >
-                {allSelected ? "全不選" : "全選"}
+                全部清除
               </button>
             )}
           </div>
-          {totalItems === 0 ? (
-            <p className="text-sm text-neutral-500">沒有辨識到可販售的物品。</p>
-          ) : (
-            <div className="space-y-4">
-              {grouped.map((group) => {
-                const groupSelectedCount = group.items.filter((i) =>
-                  selected.has(i.id)
-                ).length;
-                return (
-                  <div
-                    key={group.category}
-                    className="rounded-lg border border-neutral-200 dark:border-neutral-800 overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleCategory(group)}
-                      className="w-full bg-neutral-50 dark:bg-neutral-900 px-4 py-2 text-sm font-medium flex items-center justify-between hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    >
-                      <span className="flex items-center gap-2">
-                        <span>{group.category}</span>
-                        {groupSelectedCount > 0 && (
-                          <span className="text-xs text-blue-600 font-normal">
-                            （已選 {groupSelectedCount}）
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-neutral-500 font-normal">
-                        {group.items.length}
-                      </span>
-                    </button>
-                    <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                      {group.items.map(({ id, item, photoIndex }) => {
-                        const isSelected = selected.has(id);
-                        const brand = item.brand?.trim();
-                        return (
-                          <li
-                            key={id}
-                            className={`px-3 py-2 flex items-center gap-3 text-sm cursor-pointer transition-colors ${
-                              isSelected
-                                ? "bg-blue-50 dark:bg-blue-950/40"
-                                : "hover:bg-neutral-50 dark:hover:bg-neutral-900/50"
-                            }`}
-                            onClick={() => toggleOne(id)}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => toggleOne(id)}
-                              onClick={(e) => e.stopPropagation()}
-                              className="w-4 h-4 accent-blue-600 flex-shrink-0"
-                              aria-label={`選 ${item.name}`}
-                            />
-                            <div className="flex-1 min-w-0">
-                              <div className="font-medium truncate">
-                                {item.name}
-                              </div>
-                              {brand && (
-                                <div className="text-xs text-neutral-500 truncate">
-                                  {brand}
-                                </div>
-                              )}
-                            </div>
-                            <span className="flex items-center gap-2 text-xs text-neutral-500 flex-shrink-0">
-                              <span>#{photoIndex + 1}</span>
-                              <span className="tabular-nums">
-                                {(item.confidence * 100).toFixed(0)}%
-                              </span>
-                            </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                );
-              })}
-            </div>
+        )}
+      </section>
+
+      {/* ---------- 2. 未分類照片 ---------- */}
+      {pool.length > 0 && (
+        <section className="mt-8 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-neutral-500">
+              ② 未分類照片（{pool.length}）
+            </h2>
+          </div>
+          <p className="text-xs text-neutral-500">
+            點照片勾選同一件商品的多張照片 → 按下方「建立商品」；或交給 AI 一次配對全部。
+          </p>
+
+          <button
+            type="button"
+            onClick={groupPool}
+            disabled={groupablePool.length === 0}
+            className="w-full rounded-lg bg-violet-600 text-white px-4 py-3 text-sm font-semibold disabled:opacity-50 hover:bg-violet-700 transition-colors"
+          >
+            {grouping
+              ? `AI 分類中… ${groupProgress.done}/${groupProgress.total}` +
+                (groupablePool.length > 0
+                  ? `（再加入 ${groupablePool.length} 張）`
+                  : "")
+              : `🤖 AI 自動分類（${groupablePool.length} 張）`}
+          </button>
+          {groupError && (
+            <p className="text-xs text-red-600">AI 分類失敗：{groupError}</p>
           )}
+
+          <div className="space-y-4">
+            {poolByFolder.map(([folder, folderPhotos]) => {
+              const selectable = folderPhotos.filter((p) => !groupingIds.has(p.id));
+              const allOn =
+                selectable.length > 0 &&
+                selectable.every((p) => selectedPhotos.has(p.id));
+              return (
+                <div key={folder || "__loose"}>
+                  {(poolByFolder.length > 1 || folder) && (
+                    <div className="flex items-center justify-between mb-1.5 text-xs">
+                      <span className="text-neutral-600 dark:text-neutral-400 truncate">
+                        {folder ? `📁 ${folder}` : "個別選取的照片"}
+                        <span className="text-neutral-400">（{folderPhotos.length}）</span>
+                      </span>
+                      {selectable.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => toggleFolder(folderPhotos)}
+                          className="text-blue-600 underline flex-shrink-0"
+                        >
+                          {allOn ? "取消全選" : "全選此組"}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {folderPhotos.map((photo) => (
+                      <PhotoTile
+                        key={photo.id}
+                        photo={photo}
+                        selected={selectedPhotos.has(photo.id)}
+                        busy={groupingIds.has(photo.id)}
+                        error={photoErrors[photo.id]}
+                        onToggle={() => togglePhoto(photo.id)}
+                        onRemove={() => deletePhoto(photo.id)}
+                        removeLabel="刪除照片"
+                        onZoom={() => setZoomId(photo.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
       )}
 
-      {hasAnyDone && totalItems > 0 && (
+      {/* ---------- 3. 商品 ---------- */}
+      {products.length > 0 && (
+        <section className="mt-8 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-neutral-500">
+              ③ 商品（{products.length}）
+            </h2>
+            {recognizedProducts.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleAllChecked}
+                className="text-sm text-emerald-700 dark:text-emerald-400 underline"
+              >
+                {allChecked ? "全不選" : "全選已辨識"}
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-neutral-500">
+            點照片可勾選，再按其他商品的「移入已選」搬移；✕ 把照片移回未分類；「拆散」整組放回。調整好後再辨識商品資訊。
+          </p>
+
+          <button
+            type="button"
+            onClick={recognizeProducts}
+            disabled={recognizing || pendingInfo.length === 0}
+            className="w-full rounded-lg bg-blue-600 text-white px-4 py-3 text-sm font-semibold disabled:opacity-50 hover:bg-blue-700 transition-colors"
+          >
+            {recognizing
+              ? "辨識商品資訊中…"
+              : pendingInfo.length === 0
+              ? "商品資訊已全部辨識"
+              : `🏷️ 辨識商品資訊（${pendingInfo.length} 個商品）`}
+          </button>
+
+          <div className="space-y-3">
+            {products.map((product, i) => {
+              const productPhotos = product.photoIds
+                .map((id) => photoById.get(id))
+                .filter((p): p is Photo => !!p);
+              let movable = 0;
+              for (const id of selectedPhotos) {
+                if (!groupingIds.has(id) && productOfPhoto.get(id) !== product.id) movable++;
+              }
+              return (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  index={i}
+                  photos={productPhotos}
+                  selectedPhotos={selectedPhotos}
+                  movableCount={movable}
+                  checked={checkedProducts.has(product.id)}
+                  photoErrors={photoErrors}
+                  onToggleChecked={() => toggleChecked(product.id)}
+                  onMoveSelectedHere={() => moveSelected(product.id)}
+                  onDissolve={() => dissolveProduct(product.id)}
+                  onRemovePhoto={(photoId) => removeFromProduct(product.id, photoId)}
+                  onTogglePhoto={togglePhoto}
+                  onZoom={setZoomId}
+                />
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* ---------- 底部操作列 ---------- */}
+      {selectedCount > 0 ? (
         <div className="fixed bottom-0 inset-x-0 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
           <div className="mx-auto max-w-3xl flex items-center gap-3">
             <div className="text-sm text-neutral-600 dark:text-neutral-400 flex-1">
-              已勾選{" "}
+              已選{" "}
               <span className="font-semibold text-neutral-900 dark:text-neutral-100">
                 {selectedCount}
               </span>{" "}
-              / {totalItems} 項
+              張照片
             </div>
             <button
               type="button"
-              onClick={copySelected}
-              disabled={selectedCount === 0}
-              className="rounded-lg bg-emerald-600 text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-40 hover:bg-emerald-700 transition-colors"
+              onClick={() => setSelectedPhotos(new Set())}
+              className="text-sm text-neutral-500 underline"
             >
-              {justCopied ? "✓ 已複製" : `📋 複製勾選 (${selectedCount})`}
+              取消
+            </button>
+            <button
+              type="button"
+              onClick={() => moveSelected()}
+              className="rounded-lg bg-blue-600 text-white px-4 py-2.5 text-sm font-semibold hover:bg-blue-700 transition-colors"
+            >
+              ＋ 建立商品（{selectedCount} 張）
             </button>
           </div>
         </div>
+      ) : (
+        recognizedProducts.length > 0 && (
+          <div className="fixed bottom-0 inset-x-0 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
+            <div className="mx-auto max-w-3xl flex items-center gap-3">
+              <div className="text-sm text-neutral-600 dark:text-neutral-400 flex-1">
+                已勾選{" "}
+                <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                  {checkedCount}
+                </span>{" "}
+                / {recognizedProducts.length} 個商品
+              </div>
+              <button
+                type="button"
+                onClick={copyChecked}
+                disabled={checkedCount === 0}
+                className="rounded-lg bg-emerald-600 text-white px-4 py-2.5 text-sm font-semibold disabled:opacity-40 hover:bg-emerald-700 transition-colors"
+              >
+                {justCopied ? "✓ 已複製" : `📋 複製勾選 (${checkedCount})`}
+              </button>
+            </div>
+          </div>
+        )
+      )}
+
+      {/* ---------- 拖放提示 ---------- */}
+      {dragging && (
+        <div className="fixed inset-0 z-40 bg-blue-600/15 border-4 border-dashed border-blue-600 flex items-center justify-center pointer-events-none">
+          <div className="rounded-lg bg-white dark:bg-neutral-900 px-5 py-3 text-sm font-medium shadow">
+            放開以匯入照片／資料夾
+          </div>
+        </div>
+      )}
+
+      {/* ---------- 放大檢視 ---------- */}
+      {zoomPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4"
+          onClick={() => setZoomId(null)}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={zoomPhoto.previewUrl}
+            alt={zoomPhoto.name}
+            className="max-w-full max-h-[85vh] object-contain"
+          />
+          <p className="mt-3 text-xs text-white/80 text-center break-all">
+            {zoomPhoto.folder ? `${zoomPhoto.folder}/` : ""}
+            {zoomPhoto.name}
+          </p>
+        </div>
       )}
     </main>
-  );
-}
-
-function PhotoThumb({
-  photo,
-  index,
-  onRemove,
-  disabled,
-}: {
-  photo: PhotoState;
-  index: number;
-  onRemove: () => void;
-  disabled: boolean;
-}) {
-  const statusLabel = {
-    pending: "",
-    compressing: "壓縮中",
-    recognizing: "辨識中",
-    done: `${photo.items?.length ?? 0} 項`,
-    error: "失敗",
-  }[photo.status];
-
-  const statusClass = {
-    pending: "bg-neutral-900/60 text-white",
-    compressing: "bg-amber-500/80 text-white",
-    recognizing: "bg-blue-600/80 text-white",
-    done: "bg-emerald-600/80 text-white",
-    error: "bg-red-600/80 text-white",
-  }[photo.status];
-
-  return (
-    <div className="relative aspect-square rounded-md overflow-hidden bg-neutral-100 dark:bg-neutral-900 group">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={photo.previewUrl}
-        alt={`photo-${index + 1}`}
-        className="absolute inset-0 w-full h-full object-cover"
-      />
-      <div className="absolute top-1 left-1 px-1.5 py-0.5 text-[10px] rounded bg-black/60 text-white">
-        #{index + 1}
-      </div>
-      {statusLabel && (
-        <div
-          className={`absolute bottom-1 left-1 px-1.5 py-0.5 text-[10px] rounded ${statusClass}`}
-        >
-          {statusLabel}
-        </div>
-      )}
-      {!disabled && (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/60 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-          aria-label="移除"
-        >
-          ✕
-        </button>
-      )}
-      {photo.status === "error" && photo.error && (
-        <div className="absolute inset-x-0 bottom-0 px-1 py-0.5 text-[9px] bg-red-600/90 text-white truncate">
-          {photo.error}
-        </div>
-      )}
-    </div>
   );
 }
