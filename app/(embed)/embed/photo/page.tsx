@@ -643,6 +643,8 @@ export default function Home() {
 
   const selectedCount = selectedPhotos.size;
   const busy = grouping || recognizing;
+  /** 未分類和商品都有東西時，寬螢幕左右並排（左：未分類，右：商品） */
+  const split = pool.length > 0 && products.length > 0;
 
   // 告訴外層側邊欄「背景執行中」，切到別的項目時會顯示轉圈
   useEffect(() => {
@@ -650,7 +652,9 @@ export default function Home() {
   }, [busy]);
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10 pb-32">
+    <main
+      className={`mx-auto px-4 py-6 sm:py-10 pb-32 ${split ? "max-w-3xl md:max-w-6xl" : "max-w-3xl"}`}
+    >
       <header className="mb-6">
         <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">
           二手商品照片整理
@@ -763,9 +767,31 @@ export default function Home() {
         )}
       </section>
 
+      <div
+        className={
+          split
+            ? "md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-6 md:items-start"
+            : ""
+        }
+      >
       {/* ---------- 2. 未分類照片 ---------- */}
+      {/* 並排時左欄固定在畫面上，往下捲商品時還看得到未分類照片，方便勾選後「移入已選」 */}
       {pool.length > 0 && (
-        <section className="mt-8 space-y-3">
+        <section
+          className={`mt-8 space-y-3 ${
+            split
+              ? "md:sticky md:top-4 md:max-h-[calc(100vh-7rem)] md:overflow-y-auto md:pr-1"
+              : ""
+          }`}
+        >
+          {/* 並排時標題和 AI 按鈕固定在左欄頂端，捲照片時不會跑掉 */}
+          <div
+            className={`space-y-3 ${
+              split
+                ? "md:sticky md:top-0 md:z-10 md:bg-white md:dark:bg-neutral-950 md:pb-3"
+                : ""
+            }`}
+          >
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-neutral-500">
               ② 未分類照片（{pool.length}）
@@ -791,6 +817,7 @@ export default function Home() {
           {groupError && (
             <p className="text-xs text-red-600">AI 分類失敗：{groupError}</p>
           )}
+          </div>
 
           <div className="space-y-4">
             {poolByFolder.map(([folder, folderPhotos]) => {
@@ -817,7 +844,11 @@ export default function Home() {
                       )}
                     </div>
                   )}
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  <div
+                    className={`grid grid-cols-3 sm:grid-cols-5 gap-2 ${
+                      split ? "md:grid-cols-3 lg:grid-cols-4" : ""
+                    }`}
+                  >
                     {folderPhotos.map((photo) => (
                       <PhotoTile
                         key={photo.id}
@@ -904,11 +935,14 @@ export default function Home() {
           </div>
         </section>
       )}
+      </div>
 
       {/* ---------- 底部操作列 ---------- */}
       {selectedCount > 0 ? (
         <div className="fixed bottom-0 inset-x-0 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
-          <div className="mx-auto max-w-3xl flex items-center gap-3">
+          <div
+            className={`mx-auto flex items-center gap-3 ${split ? "max-w-3xl md:max-w-6xl" : "max-w-3xl"}`}
+          >
             <div className="text-sm text-neutral-600 dark:text-neutral-400 flex-1">
               已選{" "}
               <span className="font-semibold text-neutral-900 dark:text-neutral-100">
@@ -935,7 +969,9 @@ export default function Home() {
       ) : (
         recognizedProducts.length > 0 && (
           <div className="fixed bottom-0 inset-x-0 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
-            <div className="mx-auto max-w-3xl flex items-center gap-3">
+            <div
+            className={`mx-auto flex items-center gap-3 ${split ? "max-w-3xl md:max-w-6xl" : "max-w-3xl"}`}
+          >
               <div className="text-sm text-neutral-600 dark:text-neutral-400 flex-1">
                 已勾選{" "}
                 <span className="font-semibold text-neutral-900 dark:text-neutral-100">
