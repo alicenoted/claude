@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import { compressImage } from "@/lib/compress";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { compressImage, makeThumbnail } from "@/lib/compress";
+import { loadPhotoState, savePhotoState } from "@/lib/photo-store";
 import type {
   PhotoState,
   RecognizedItem,
@@ -26,6 +27,24 @@ export default function Home() {
   const [copiedAt, setCopiedAt] = useState<number>(0);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [restored, setRestored] = useState(false);
+
+  // 還原上次自動保存的辨識結果（放在 effect 裡，避免 SSR / hydration 不一致）
+  useEffect(() => {
+    const saved = loadPhotoState();
+    if (saved.photos.length > 0) {
+      setPhotos(saved.photos);
+      setSelected(saved.selected);
+    }
+    setRestored(true);
+  }, []);
+
+  // 辨識結果與勾選有變動就自動保存（稍微延遲，避免辨識中頻繁寫入）
+  useEffect(() => {
+    if (!restored) return;
+    const t = setTimeout(() => savePhotoState(photos, selected), 400);
+    return () => clearTimeout(t);
+  }, [photos, selected, restored]);
 
   const addFiles = useCallback((files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -47,7 +66,7 @@ export default function Home() {
   const removePhoto = useCallback((id: string) => {
     setPhotos((prev) => {
       const target = prev.find((p) => p.id === id);
-      if (target) URL.revokeObjectURL(target.previewUrl);
+      if (target) revokePreview(target.previewUrl);
       return prev.filter((p) => p.id !== id);
     });
     setSelected((prev) => {
@@ -59,7 +78,7 @@ export default function Home() {
 
   const clearAll = useCallback(() => {
     setPhotos((prev) => {
-      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      prev.forEach((p) => revokePreview(p.previewUrl));
       return [];
     });
     setSelected(new Set());
@@ -79,7 +98,9 @@ export default function Home() {
 
     const processOne = async (photo: PhotoState) => {
       try {
-        const compressed = await compressImage(photo.file);
+        if (!photo.file) throw new Error("找不到原始照片，請重新選擇");
+        const file = photo.file;
+        const compressed = await compressImage(file);
         setPhotos((prev) =>
           prev.map((p) =>
             p.id === photo.id ? { ...p, status: "recognizing" } : p
@@ -100,10 +121,12 @@ export default function Home() {
 
           if (res.ok) {
             const data = (await res.json()) as RecognizeResponseBody;
+            // 縮圖只用於自動保存，失敗也不影響辨識結果
+            const thumbnail = await makeThumbnail(file).catch(() => undefined);
             setPhotos((prev) =>
               prev.map((p) =>
                 p.id === photo.id
-                  ? { ...p, status: "done", items: data.items }
+                  ? { ...p, status: "done", items: data.items, thumbnail }
                   : p
               )
             );
@@ -246,6 +269,9 @@ export default function Home() {
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
           拍家裡的東西，AI 列出可販售物品。勾選後複製清單貼到上架平台。
+        </p>
+        <p className="mt-1 text-xs text-neutral-500">
+          辨識結果會自動保存在這台裝置，重新整理也不會消失；還沒辨識的照片不會保存。
         </p>
       </header>
 
@@ -435,7 +461,7 @@ export default function Home() {
       )}
 
       {hasAnyDone && totalItems > 0 && (
-        <div className="fixed bottom-0 inset-x-0 md:left-60 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
+        <div className="fixed bottom-0 inset-x-0 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
           <div className="mx-auto max-w-3xl flex items-center gap-3">
             <div className="text-sm text-neutral-600 dark:text-neutral-400 flex-1">
               已勾選{" "}
@@ -488,12 +514,18 @@ function PhotoThumb({
 
   return (
     <div className="relative aspect-square rounded-md overflow-hidden bg-neutral-100 dark:bg-neutral-900 group">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={photo.previewUrl}
-        alt={`photo-${index + 1}`}
-        className="absolute inset-0 w-full h-full object-cover"
-      />
+      {photo.previewUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photo.previewUrl}
+          alt={`photo-${index + 1}`}
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center text-2xl opacity-40">
+          🖼️
+        </div>
+      )}
       <div className="absolute top-1 left-1 px-1.5 py-0.5 text-[10px] rounded bg-black/60 text-white">
         #{index + 1}
       </div>
@@ -521,4 +553,9 @@ function PhotoThumb({
       )}
     </div>
   );
+}
+
+/** 只有 blob: URL 需要釋放；還原的縮圖是 data: URL */
+function revokePreview(url: string) {
+  if (url.startsWith("blob:")) URL.revokeObjectURL(url);
 }

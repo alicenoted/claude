@@ -2,16 +2,25 @@
 
 個人小工具集合，部署在 https://photo-ai-demo.vercel.app 。左側側邊欄可切換各項目：
 
-| 路徑 | 項目 | 程式位置 |
+| 路徑 | 項目 | 實際頁面 |
 |---|---|---|
-| `/` | 首頁（項目總覽） | `app/page.tsx` |
-| `/todo` | 我的 Todo（收件匣 + 主清單） | `app/todo/page.tsx` |
-| `/photo` | 照片 AI 辨識（下方說明） | `app/photo/page.tsx` |
+| `/` | 首頁（項目清單） | `app/(shell)/page.tsx` |
+| `/todo` | 我的 Todo（收件匣 + 主清單） | `app/(embed)/embed/todo/page.tsx` |
+| `/photo` | 照片 AI 辨識（下方說明） | `app/(embed)/embed/photo/page.tsx` |
 | `/todo-classic` | 我的待辦（舊版 PWA） | `public/apps/todo-classic/`，見 [docs/todo-classic.md](docs/todo-classic.md) |
 | `/exit-checklist` | 離職 Checklist（需設定 KV） | `public/apps/exit-checklist/`，見 [docs/exit-checklist.md](docs/exit-checklist.md) |
+| `/tarot` | 塔羅（嵌入 GitHub Pages） | https://alicenoted.github.io/tarot-app-advance/ |
+| — | LINE Bot（傳照片給 Bot 辨識） | `app/api/line/webhook/route.ts`，見 [docs/line-bot.md](docs/line-bot.md) |
 
-**新增項目**：在 `lib/projects.ts` 加一筆，側邊欄與首頁卡片會自動出現。
-純 HTML 小工具可放進 `public/apps/<名稱>/`，再用 `app/EmbeddedApp.tsx` 建一個頁面嵌入。
+### 側邊欄與「頁面保留」
+
+- 外層殼 `app/(shell)/Shell.tsx` 負責側邊欄；每個項目放在自己的 iframe 裡（來源見 `lib/projects.ts` 的 `embedSrc`）。
+- 打開過的項目切走時只隱藏、不卸載，所以切回來時畫面與輸入都還在。重新整理或關閉視窗才會重新載入。
+- 每個項目旁的 ↗ 會在新分頁開啟。
+- 桌機版側邊欄可按 « 收合成只剩圖示，狀態記在瀏覽器。
+
+**新增項目**：在 `lib/projects.ts` 加一筆（`slug`、`embedSrc` 等），側邊欄、首頁、`/<slug>` 網址都會自動出現。
+純 HTML 小工具放進 `public/apps/<名稱>/`，`embedSrc` 指向它即可；Next.js 頁面放在 `app/(embed)/embed/<名稱>/`。
 
 ---
 
@@ -31,6 +40,7 @@
 4. 客戶端先壓縮（最長邊 1280px、JPEG 0.8）再上傳，避免手機原圖過大
 5. Gemini 以 JSON Schema 強制回傳 `{ items: [{ name, category, confidence }] }`
 6. 合併清單依 `category` 分組顯示，每筆標示來源照片與信心度
+7. 辨識結果、小縮圖與勾選狀態自動保存在瀏覽器（`lib/photo-store.ts`），重新整理不會消失；原始照片不保存
 
 ## 取得 Gemini API Key
 
@@ -83,14 +93,16 @@ vercel --prod
 
 ```
 app/
-├── api/recognize/route.ts   # Gemini 呼叫，僅伺服器端讀 GEMINI_API_KEY
+├── api/recognize/route.ts   # 網頁版辨識 API（呼叫 lib/recognize.ts）
+├── api/line/webhook/route.ts # LINE Bot webhook（呼叫 lib/recognize.ts）
 ├── globals.css              # Tailwind v4 入口
-├── layout.tsx               # 全站版面：側邊欄 + 內容
-├── Sidebar.tsx              # 側邊欄（桌機固定、手機抽屜）
-└── photo/page.tsx           # 主畫面：上傳 / 預覽 / 辨識 / 合併清單
+├── (shell)/                 # 外層殼：側邊欄 + 各項目 iframe
+└── (embed)/embed/photo/page.tsx  # 主畫面：上傳 / 預覽 / 辨識 / 合併清單
 lib/
-├── compress.ts              # 客戶端 resize + JPEG 壓縮 + base64
+├── compress.ts              # 客戶端 resize + JPEG 壓縮 + base64、縮圖
+├── photo-store.ts           # 辨識結果自動保存（localStorage）
 ├── projects.ts              # 側邊欄與首頁共用的項目清單
+├── recognize.ts             # Gemini prompt / schema / 呼叫（網頁與 LINE Bot 共用）
 └── types.ts                 # 共用型別
 ```
 
