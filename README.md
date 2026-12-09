@@ -1,4 +1,21 @@
-# Photo AI Recognition Demo
+# 我的項目
+
+個人小工具集合，部署在 https://photo-ai-demo.vercel.app 。左側側邊欄可切換各項目：
+
+| 路徑 | 項目 | 程式位置 |
+|---|---|---|
+| `/` | 首頁（項目總覽） | `app/page.tsx` |
+| `/todo` | 我的 Todo（收件匣 + 主清單） | `app/todo/page.tsx` |
+| `/photo` | 照片 AI 辨識（下方說明） | `app/photo/page.tsx` |
+| `/todo-classic` | 我的待辦（舊版 PWA） | `public/apps/todo-classic/`，見 [docs/todo-classic.md](docs/todo-classic.md) |
+| `/exit-checklist` | 離職 Checklist（需設定 KV） | `public/apps/exit-checklist/`，見 [docs/exit-checklist.md](docs/exit-checklist.md) |
+
+**新增項目**：在 `lib/projects.ts` 加一筆，側邊欄與首頁卡片會自動出現。
+純 HTML 小工具可放進 `public/apps/<名稱>/`，再用 `app/EmbeddedApp.tsx` 建一個頁面嵌入。
+
+---
+
+# 照片 AI 辨識
 
 驗證「批次拍照 → AI 自動辨識物品生成清單」技術可行性的網頁 demo。
 
@@ -35,7 +52,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-打開 http://localhost:3000 即可使用。
+打開 http://localhost:3000/photo 即可使用。
 
 > 環境變數只在 server 端讀取（`app/api/recognize/route.ts`），不會暴露到瀏覽器。
 
@@ -68,10 +85,12 @@ vercel --prod
 app/
 ├── api/recognize/route.ts   # Gemini 呼叫，僅伺服器端讀 GEMINI_API_KEY
 ├── globals.css              # Tailwind v4 入口
-├── layout.tsx
-└── page.tsx                 # 主畫面：上傳 / 預覽 / 辨識 / 合併清單
+├── layout.tsx               # 全站版面：側邊欄 + 內容
+├── Sidebar.tsx              # 側邊欄（桌機固定、手機抽屜）
+└── photo/page.tsx           # 主畫面：上傳 / 預覽 / 辨識 / 合併清單
 lib/
 ├── compress.ts              # 客戶端 resize + JPEG 壓縮 + base64
+├── projects.ts              # 側邊欄與首頁共用的項目清單
 └── types.ts                 # 共用型別
 ```
 

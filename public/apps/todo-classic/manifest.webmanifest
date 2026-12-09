@@ -2,7 +2,7 @@
   "name": "我的待辦",
   "short_name": "待辦",
   "description": "照重要程度整理的個人待辦清單",
-  "start_url": ".",
+  "start_url": "index.html",
   "scope": ".",
   "display": "standalone",
   "background_color": "#f7f7f5",

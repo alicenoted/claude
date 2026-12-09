@@ -1,7 +1,6 @@
 // 簡單離線快取：第一次打開後，沒網路也能用
-const CACHE = "mytodo-v1";
+const CACHE = "mytodo-v2";
 const ASSETS = [
-  "./",
   "./index.html",
   "./manifest.webmanifest",
   "./icon.svg",
