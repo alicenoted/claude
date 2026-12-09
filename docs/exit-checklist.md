@@ -3,8 +3,8 @@
 一份私人的離職準備清單。可勾選、寫備註、看進度，**資料同步在雲端**——
 電腦、手機只要輸入同一組通關密語，看到的就是同一份。
 
-- **前端**：單一 `index.html`（純靜態，無建置）
-- **後端**：`api/state.js`（Vercel serverless function）
+- **前端**：`public/apps/exit-checklist/index.html`（純靜態），在主網站的 `/exit-checklist` 頁面嵌入
+- **後端**：`app/api/exit-checklist/state/route.ts`（Next.js API route）
 - **資料庫**：Vercel KV（Upstash Redis），免費額度足夠
 - **保護**：通關密語存成環境變數，沒密語的人 API 一律回 401，看不到內容
 
@@ -12,38 +12,36 @@
 
 ---
 
-## 部署到 Vercel（約 5 分鐘）
+## 啟用步驟（在現有的 photo-ai-demo Vercel 專案上設定，約 5 分鐘）
 
-### 1. 匯入專案
-1. 進 [Vercel](https://vercel.com) → **Add New… → Project**，匯入這個 GitHub repo。
-2. **Root Directory 選 `exit-checklist`**（重要：這個 repo 有多個子專案）。
-3. Framework Preset 會是 **Other**，不需要 Build Command，直接部署。
+這個 Checklist 已經跟主網站一起部署，不用另外開 Vercel 專案，只要補上資料庫與密語。
 
-### 2. 建立資料庫（Vercel KV）
-1. 專案頁 → **Storage** 分頁 → **Create Database** → 選 **Upstash for Redis**（或 KV）。
+### 1. 建立資料庫（Vercel KV）
+1. Vercel 的 `photo-ai-demo` 專案頁 → **Storage** 分頁 → **Create Database** → 選 **Upstash for Redis**（或 KV）。
 2. 建立後點 **Connect** 連到這個專案。
 3. 連接後會自動把 `KV_REST_API_URL`、`KV_REST_API_TOKEN`
    （或 `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`）寫進環境變數。
 
-### 3. 設定通關密語
+### 2. 設定通關密語
 1. 專案 → **Settings → Environment Variables**。
 2. 新增 `APP_PASSPHRASE`，值是你自己決定的密語（Production / Preview / Development 都勾）。
 3. 回 **Deployments**，對最新一筆 **Redeploy**，讓環境變數生效。
 
-### 4. 開始用
-- 打開部署後的網址，輸入密語即可。
+### 3. 開始用
+- 打開 `https://photo-ai-demo.vercel.app/exit-checklist`，輸入密語即可。
 - 在手機開同一個網址、輸入同一組密語，就會看到同一份資料。
 
 ---
 
 ## 本機測試（選用）
 
+在 repo 根目錄的 `.env.local` 填入 `APP_PASSPHRASE` 與 KV 連線資訊，然後：
+
 ```bash
-npm i -g vercel
-cd exit-checklist
-cp .env.example .env.local   # 填入 APP_PASSPHRASE 與 KV 連線資訊
-vercel dev
+npm run dev
 ```
+
+打開 http://localhost:3000/exit-checklist 。
 
 ---
 

@@ -15,7 +15,7 @@
 
 ## 在 Mac 上用（最快，馬上能用）
 
-直接用 Finder 找到這個資料夾，**用瀏覽器打開 `index.html`**（雙擊，或拖進 Safari／Chrome）。
+直接用 Finder 找到 `public/apps/todo-classic/` 資料夾，**用瀏覽器打開 `index.html`**（雙擊，或拖進 Safari／Chrome）。
 就這樣，可以開始新增待辦了。
 
 > 注意：用這種方式開，只有「離線快取」那一點點功能不會啟用，其它全部正常。
@@ -24,21 +24,20 @@
 
 ## 放到 iPhone（像一個真的 app）
 
-要在 iPhone 用、而且想要桌面有個圖示，需要先讓這個網頁有一個網址。
-最簡單免費的做法是用 **GitHub Pages**（不用付錢）：
+這個 app 已經放在主網站裡：
 
-1. 這些檔案已經在你的 GitHub repo 裡了（在 `todo/` 資料夾）。
-2. 打開這個 repo 的網頁 → 上方 **Settings**（設定）。
-3. 左邊選 **Pages**。
-4. 「Build and deployment」→ Source 選 **Deploy from a branch**。
-5. Branch 選你的分支（或先把這個分支合併到 `main` 再選 `main`），資料夾選 **/ (root)**，按 **Save**。
-6. 等一兩分鐘，頁面上會出現一個網址，例如：
-   `https://你的帳號.github.io/claude/todo/`
-7. 用 **iPhone 的 Safari** 打開那個網址。
-8. 按底下的「分享」鈕 → **加入主畫面**。
-9. 桌面就會出現「待辦」圖示，點開是全螢幕，跟 app 一樣。
+- 有側邊欄的版本：`https://photo-ai-demo.vercel.app/todo-classic`
+- 單獨開啟（可加入主畫面）：`https://photo-ai-demo.vercel.app/apps/todo-classic/index.html`
+
+要在 iPhone 桌面放一個圖示：
+
+1. 用 **iPhone 的 Safari** 打開上面「單獨開啟」的網址。
+2. 按底下的「分享」鈕 → **加入主畫面**。
+3. 桌面就會出現「待辦」圖示，點開是全螢幕，跟 app 一樣。
 
 Mac 上也可以打開同一個網址使用。
+
+> 檔案位置：`public/apps/todo-classic/`。
 
 ---
 

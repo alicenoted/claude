@@ -435,7 +435,7 @@ export default function Home() {
       )}
 
       {hasAnyDone && totalItems > 0 && (
-        <div className="fixed bottom-0 inset-x-0 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
+        <div className="fixed bottom-0 inset-x-0 md:left-60 border-t border-neutral-200 dark:border-neutral-800 bg-white/95 dark:bg-neutral-950/95 backdrop-blur px-4 py-3">
           <div className="mx-auto max-w-3xl flex items-center gap-3">
             <div className="text-sm text-neutral-600 dark:text-neutral-400 flex-1">
               已勾選{" "}
