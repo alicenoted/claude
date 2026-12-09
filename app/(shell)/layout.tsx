@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import Sidebar from "./Sidebar";
-import "./globals.css";
+import Shell from "./Shell";
+import "../globals.css";
 
 export const metadata: Metadata = {
   title: {
@@ -16,16 +16,15 @@ export const viewport: Viewport = {
   maximumScale: 1,
 };
 
-export default function RootLayout({
+export default function ShellLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
     <html lang="zh-Hant">
-      <body className="min-h-screen md:flex">
-        <Sidebar />
-        <div className="min-w-0 flex-1">{children}</div>
+      <body className="overflow-hidden">
+        <Shell>{children}</Shell>
       </body>
     </html>
   );
