@@ -9,17 +9,19 @@
 | `/photo` | 二手商品照片整理（下方說明） | `app/(embed)/embed/photo/page.tsx` |
 | `/todo-classic` | 我的待辦（舊版 PWA） | `public/apps/todo-classic/`，見 [docs/todo-classic.md](docs/todo-classic.md) |
 | `/exit-checklist` | 離職 Checklist（需設定 KV） | `public/apps/exit-checklist/`，見 [docs/exit-checklist.md](docs/exit-checklist.md) |
-| `/tarot` | 塔羅（嵌入 GitHub Pages） | https://alicenoted.github.io/tarot-app-advance/ |
+| ↗ | 塔羅（外部網站，直接開新分頁） | https://alicenoted.github.io/tarot-app-advance/ |
 | — | LINE Bot（傳照片給 Bot 辨識） | `app/api/line/webhook/route.ts`，見 [docs/line-bot.md](docs/line-bot.md) |
 
 ### 側邊欄與「頁面保留」
 
 - 外層殼 `app/(shell)/Shell.tsx` 負責側邊欄；每個項目放在自己的 iframe 裡（來源見 `lib/projects.ts` 的 `embedSrc`）。
 - 打開過的項目切走時只隱藏、不卸載，所以切回來時畫面與輸入都還在。重新整理或關閉視窗才會重新載入。
-- 每個項目旁的 ↗ 會在新分頁開啟。
+- 每個項目旁的 ↗ 會在新分頁開啟；外部項目（塔羅）點了直接開新分頁。
+- 側邊欄標記：**●** 已開啟、背景保留中；**轉圈** 背景執行中（項目頁用 `reportBusy()` 回報，例如照片頁 AI 分組／辨識時）。
+  滑鼠移上去可按 **✕** 關閉該頁；背景執行中會先確認。
 - 桌機版側邊欄可按 « 收合成只剩圖示，狀態記在瀏覽器。
 
-**新增項目**：在 `lib/projects.ts` 加一筆（`slug`、`embedSrc` 等），側邊欄、首頁、`/<slug>` 網址都會自動出現。
+**新增項目**：在 `lib/projects.ts` 加一筆（站內用 `embedSrc`、外部網站用 `externalHref`），側邊欄、首頁、`/<slug>` 網址都會自動出現。
 純 HTML 小工具放進 `public/apps/<名稱>/`，`embedSrc` 指向它即可；Next.js 頁面放在 `app/(embed)/embed/<名稱>/`。
 
 ---

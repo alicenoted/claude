@@ -10,6 +10,7 @@ import {
   saveMeta,
   savePhotoFiles,
 } from "@/lib/photo-store";
+import { reportBusy } from "@/lib/projects";
 import {
   fileKey,
   fromDataTransfer,
@@ -642,6 +643,11 @@ export default function Home() {
 
   const selectedCount = selectedPhotos.size;
   const busy = grouping || recognizing;
+
+  // 告訴外層側邊欄「背景執行中」，切到別的項目時會顯示轉圈
+  useEffect(() => {
+    reportBusy(busy);
+  }, [busy]);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-6 sm:py-10 pb-32">

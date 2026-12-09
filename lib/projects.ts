@@ -1,7 +1,8 @@
 // 側邊欄與首頁共用的項目清單。新增頁面時只要在這裡加一筆。
 //
-// 每個項目在站內的網址是 /<slug>。外層殼（app/(shell)）會把 embedSrc 放進 iframe，
+// 站內項目的網址是 /<slug>。外層殼（app/(shell)）會把 embedSrc 放進 iframe，
 // 切換項目時只隱藏、不卸載，所以切走再切回來，頁面上的狀態都還在。
+// 外部項目（externalHref）不嵌入，點了直接開新分頁。
 
 export type ProjectStatus = "ready" | "needs-setup";
 
@@ -10,10 +11,10 @@ export interface Project {
   emoji: string;
   title: string;
   description: string;
-  /** 放進 iframe 的實際頁面 */
-  embedSrc: string;
-  /** 「↗ 另開」要開的網址；預設是站內的 /<slug>（新分頁也有側邊欄） */
-  openInNewTabHref?: string;
+  /** 站內項目：放進 iframe 的實際頁面 */
+  embedSrc?: string;
+  /** 外部項目：點了直接在新分頁開這個網址 */
+  externalHref?: string;
   status: ProjectStatus;
   /** status 不是 ready 時顯示的說明 */
   note?: string;
@@ -58,8 +59,7 @@ export const PROJECTS: Project[] = [
     emoji: "🔮",
     title: "塔羅",
     description: "塔羅與雷諾曼牌陣解讀",
-    embedSrc: "https://alicenoted.github.io/tarot-app-advance/",
-    openInNewTabHref: "https://alicenoted.github.io/tarot-app-advance/",
+    externalHref: "https://alicenoted.github.io/tarot-app-advance/",
     status: "ready",
   },
 ];
@@ -68,10 +68,32 @@ export function findProject(slug: string): Project | undefined {
   return PROJECTS.find((p) => p.slug === slug);
 }
 
-export function projectHref(project: Project): string {
-  return `/${project.slug}`;
+/** 嵌在站內、可在側邊欄切換的項目 */
+export const EMBEDDED_PROJECTS = PROJECTS.filter(
+  (p): p is Project & { embedSrc: string } => !!p.embedSrc
+);
+
+export function isExternal(project: Project): boolean {
+  return !!project.externalHref;
 }
 
+export function projectHref(project: Project): string {
+  return project.externalHref ?? `/${project.slug}`;
+}
+
+/** 「↗ 另開」：站內項目開 /<slug>（新分頁也有側邊欄），外部項目開原網址 */
 export function newTabHref(project: Project): string {
-  return project.openInNewTabHref ?? projectHref(project);
+  return projectHref(project);
+}
+
+/** 嵌入的項目頁回報「背景執行中」給外層殼（側邊欄顯示轉圈）用的訊息格式 */
+export interface ProjectBusyMessage {
+  type: "project-busy";
+  busy: boolean;
+}
+
+/** 在項目頁呼叫：回報目前是否有背景工作（例如 AI 辨識中） */
+export function reportBusy(busy: boolean): void {
+  if (typeof window === "undefined" || window.parent === window) return;
+  window.parent.postMessage({ type: "project-busy", busy } satisfies ProjectBusyMessage, window.location.origin);
 }
