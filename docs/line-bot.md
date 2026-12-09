@@ -1,7 +1,10 @@
 # LINE Bot：傳照片給 Bot，回傳可販售物品清單
 
-在 LINE 傳一張照片給你的 Bot，它會用和網頁版 `/photo` 同一套 AI 辨識（`lib/recognize.ts`），
-回覆照片裡可以二手販售的物品。
+在 LINE 傳一張照片給你的 Bot，它會列出照片裡所有可以二手販售的物品（名稱、品牌、分類、信心度）。
+
+- 和網頁版 `/photo` 的差別：網頁版是「同一件商品的多張照片 → 一筆商品資訊」；
+  LINE Bot 是「一張照片 → 裡面所有可賣的東西」，適合隨手拍一角就問。
+- 兩者的 Gemini 呼叫都在 `lib/recognize.ts`，共用同一把 `GEMINI_API_KEY`。
 
 - Webhook 網址：`https://photo-ai-demo.vercel.app/api/line/webhook`
 - 程式：`app/api/line/webhook/route.ts`

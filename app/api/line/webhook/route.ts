@@ -6,7 +6,7 @@ import {
 } from "@line/bot-sdk";
 import { Readable } from "node:stream";
 import { recognizeImage } from "@/lib/recognize";
-import type { RecognizedItem } from "@/lib/types";
+import type { RecognizedItem } from "@/lib/recognize";
 
 export const runtime = "nodejs";
 

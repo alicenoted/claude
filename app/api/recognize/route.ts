@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  recognizeImage,
+  recognizeProduct,
   MissingApiKeyError,
   EmptyModelResponseError,
 } from "@/lib/recognize";
@@ -9,6 +9,7 @@ import type { RecognizeRequestBody, RecognizeResponseBody } from "@/lib/types";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+/** 同一件商品的多張照片 → 商品資訊。辨識邏輯在 lib/recognize.ts（與 LINE Bot 共用）。 */
 export async function POST(request: Request) {
   let body: RecognizeRequestBody;
   try {
@@ -17,16 +18,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  if (!body.image || !body.mimeType) {
-    return NextResponse.json(
-      { error: "Missing image or mimeType" },
-      { status: 400 }
-    );
+  const images = Array.isArray(body.images) ? body.images : [];
+  if (images.length === 0) {
+    return NextResponse.json({ error: "Missing images" }, { status: 400 });
   }
 
   try {
-    const result = await recognizeImage(body.image, body.mimeType);
-    return NextResponse.json(result satisfies RecognizeResponseBody);
+    const product = await recognizeProduct(images);
+    return NextResponse.json({ product } satisfies RecognizeResponseBody);
   } catch (error) {
     if (error instanceof MissingApiKeyError) {
       return NextResponse.json({ error: error.message }, { status: 500 });
