@@ -784,6 +784,14 @@ export default function Home() {
               : ""
           }`}
         >
+          {/* 並排時標題和 AI 按鈕固定在左欄頂端，捲照片時不會跑掉 */}
+          <div
+            className={`space-y-3 ${
+              split
+                ? "md:sticky md:top-0 md:z-10 md:bg-white md:dark:bg-neutral-950 md:pb-3"
+                : ""
+            }`}
+          >
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-sm font-semibold text-neutral-500">
               ② 未分類照片（{pool.length}）
@@ -809,6 +817,7 @@ export default function Home() {
           {groupError && (
             <p className="text-xs text-red-600">AI 分類失敗：{groupError}</p>
           )}
+          </div>
 
           <div className="space-y-4">
             {poolByFolder.map(([folder, folderPhotos]) => {
