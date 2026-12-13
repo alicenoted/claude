@@ -14,11 +14,15 @@ import {
   formatPrice,
   listingText,
   missingFields,
+  normalizeListing,
   parsePrices,
   photoFileName,
+  priceNoteText,
+  priceRefFields,
   priceStats,
   saveSellerDefaults,
   searchQuery,
+  today,
 } from "@/lib/listing";
 import {
   ACCENTS,
@@ -87,6 +91,8 @@ export function ListingEditor({
   onPhoto,
   onReorder,
   onAiFill,
+  autoPrice,
+  onAutoPrice,
   onPrev,
   onNext,
   onClose,
@@ -101,14 +107,17 @@ export function ListingEditor({
   onPhoto: (photoId: string, patch: { role?: PhotoRole; note?: string }) => void;
   onReorder: (photoIds: string[]) => void;
   onAiFill: (overwrite: boolean) => void;
+  /** 「填完順便查行情」開關（預設關閉） */
+  autoPrice: boolean;
+  onAutoPrice: (on: boolean) => void;
   onPrev?: () => void;
   onNext?: () => void;
   onClose: () => void;
   onZoom: (photoId: string) => void;
 }) {
-  const listing = product.listing ?? emptyListing();
+  const listing = normalizeListing(product.listing) ?? emptyListing();
   const edited = useMemo(() => new Set(product.editedFields ?? []), [product.editedFields]);
-  const aiRunning = product.infoStatus === "running";
+  const aiRunning = product.infoStatus === "running" || product.priceStatus === "running";
   const missing = missingFields(listing);
 
   // 鎖住背後頁面的捲動
@@ -219,21 +228,20 @@ export function ListingEditor({
     }
   };
 
+  /** 把 AI 查到的官方原定價（年份）、目前新品價（查詢日期）填進參考價欄位 */
+  const applyAiRefs = () => {
+    if (!aiPrice) return;
+    for (const [k, v] of Object.entries(priceRefFields(aiPrice)) as [keyof Listing, never][]) {
+      onField(k, v);
+    }
+  };
+
   const saveAiPriceNote = () => {
     if (!aiPrice) return;
-    const range =
-      aiPrice.low || aiPrice.high
-        ? `二手 ${aiPrice.low ? `$${aiPrice.low}` : "?"}–${aiPrice.high ? `$${aiPrice.high}` : "?"}`
-        : "";
-    const parts = [
-      `【AI 行情 ${new Date().toLocaleDateString("zh-TW")}｜${q}】`,
-      [range, aiPrice.newPrice ? `新品 $${aiPrice.newPrice}` : "", aiPrice.suggested ? `建議 $${aiPrice.suggested}` : ""]
-        .filter(Boolean)
-        .join("，"),
-      aiPrice.summary,
-      ...aiPrice.sources.map((s) => `- ${s.title} ${s.uri}`),
-    ].filter(Boolean);
-    onField("priceNote", [listing.priceNote.trim(), parts.join("\n")].filter(Boolean).join("\n\n"));
+    onField(
+      "priceNote",
+      [listing.priceNote.trim(), priceNoteText(aiPrice, q)].filter(Boolean).join("\n\n")
+    );
   };
 
   // ---------- 商品圖 ----------
@@ -398,7 +406,11 @@ export function ListingEditor({
                 disabled={aiRunning}
                 className="flex-1 min-w-40 rounded-md bg-violet-600 text-white px-3 py-2 text-sm font-semibold disabled:opacity-50 hover:bg-violet-700"
               >
-                {aiRunning ? "AI 看照片填資料中…" : "🤖 AI 看照片填入空白欄位"}
+                {product.infoStatus === "running"
+                  ? "AI 看照片填資料中…"
+                  : product.priceStatus === "running"
+                  ? "AI 上網查行情中…"
+                  : "🤖 AI 看照片填入空白欄位"}
               </button>
               <button
                 type="button"
@@ -413,8 +425,25 @@ export function ListingEditor({
             <p className="text-xs text-violet-800/80 dark:text-violet-300/80">
               AI 會看這個商品的照片（最多 10 張），填入品名、品牌、型號、規格、品相、描述，並標記每張照片拍的是什麼。標「AI」的欄位請確認一下；你改過的欄位不會被覆蓋。售價、交易方式要自己填。
             </p>
+            <label className="flex items-start gap-2 text-xs text-violet-900 dark:text-violet-200">
+              <input
+                type="checkbox"
+                checked={autoPrice}
+                onChange={(e) => onAutoPrice(e.target.checked)}
+                className="mt-0.5 accent-violet-600"
+              />
+              <span>
+                <span className="font-medium">填完順便查行情</span>
+                <span className="block text-violet-800/70 dark:text-violet-300/70">
+                  用 AI 認出的品牌型號上網查：官方原定價（含年份）、目前新品價、二手行情，填入空白的參考價並記到查價筆記；售價不會動。每件多 10–20 秒，也會用掉搜尋額度；型號不確定時建議先關掉，確認型號後再到下面按「AI 上網查行情」。
+                </span>
+              </span>
+            </label>
             {product.infoStatus === "error" && (
               <p className="text-xs text-red-600">AI 填寫失敗：{product.infoError}</p>
+            )}
+            {product.priceStatus === "error" && (
+              <p className="text-xs text-red-600">自動查行情失敗：{product.priceError}</p>
             )}
           </div>
 
@@ -668,7 +697,7 @@ export function ListingEditor({
               <Section step="5" title="價格與查價">
                 <div className="grid grid-cols-3 gap-3">
                   {text("purchased", "購入時間", { placeholder: "例：2022 年" })}
-                  {text("originalPrice", "原價", { numeric: true, placeholder: "$" })}
+                  {text("originalPrice", "原價", { numeric: true, placeholder: "$", hint: "刊登顯示" })}
                   <label className="block">
                     {label("售價", "price")}
                     <input
@@ -679,6 +708,94 @@ export function ListingEditor({
                       onChange={(e) => onField("price", e.target.value)}
                     />
                   </label>
+                </div>
+
+                {/* 查到的參考價：每個價格都記年份／日期，才知道是不是舊資料 */}
+                <div className="rounded-md bg-neutral-50 dark:bg-neutral-900 p-3 space-y-2.5">
+                  <div className="text-xs font-medium">📌 查到的參考價（記下年份，才知道是不是舊價格）</div>
+                  <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-x-3 gap-y-2.5">
+                    {text("officialPrice", "官方原定價", { numeric: true, placeholder: "$", hint: "上市時的建議售價" })}
+                    <label className="block">
+                      {label("定價年份")}
+                      <input
+                        className={inputCls}
+                        value={listing.officialPriceYear}
+                        inputMode="numeric"
+                        placeholder="例：2021"
+                        onChange={(e) => onField("officialPriceYear", e.target.value)}
+                      />
+                    </label>
+                    <label className="block">
+                      {label("目前新品價", undefined, "現在通路賣多少")}
+                      <input
+                        className={`${inputCls} ${listing.discontinued ? "opacity-50" : ""}`}
+                        value={listing.newPrice}
+                        inputMode="numeric"
+                        placeholder={listing.discontinued ? "已停產" : "$"}
+                        onChange={(e) => onField("newPrice", e.target.value)}
+                      />
+                    </label>
+                    <label className="block">
+                      {label("查詢日期")}
+                      <input
+                        className={inputCls}
+                        type="date"
+                        value={listing.newPriceDate}
+                        onChange={(e) => onField("newPriceDate", e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={listing.discontinued}
+                        onChange={(e) => onField("discontinued", e.target.checked)}
+                      />
+                      已停產（買不到全新品）
+                    </label>
+                    {(() => {
+                      const y = Number(listing.officialPriceYear);
+                      const age = y >= 1950 ? new Date().getFullYear() - y : NaN;
+                      return age >= 2 ? (
+                        <span className="text-amber-700 dark:text-amber-400">
+                          原定價是 {age} 年前的價格，買家可能會拿現在的新品價比較
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
+                  {(formatPrice(listing.officialPrice) || formatPrice(listing.newPrice)) && (
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <span className="text-neutral-500 self-center">刊登的「原價」要用：</span>
+                      {formatPrice(listing.officialPrice) && (
+                        <button
+                          type="button"
+                          onClick={() => onField("originalPrice", listing.officialPrice)}
+                          className={`rounded border px-2 py-0.5 ${
+                            listing.originalPrice === listing.officialPrice
+                              ? "bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-900"
+                              : "border-neutral-300 dark:border-neutral-700"
+                          }`}
+                        >
+                          官方原定價 {formatPrice(listing.officialPrice)}
+                          {listing.officialPriceYear && `（${listing.officialPriceYear}）`}
+                        </button>
+                      )}
+                      {formatPrice(listing.newPrice) && (
+                        <button
+                          type="button"
+                          onClick={() => onField("originalPrice", listing.newPrice)}
+                          className={`rounded border px-2 py-0.5 ${
+                            listing.originalPrice === listing.newPrice
+                              ? "bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-neutral-900"
+                              : "border-neutral-300 dark:border-neutral-700"
+                          }`}
+                        >
+                          目前新品價 {formatPrice(listing.newPrice)}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-md border border-dashed border-neutral-300 dark:border-neutral-700 p-3 space-y-2">
@@ -734,14 +851,18 @@ export function ListingEditor({
                   {aiPrice && (
                     <div className="rounded-md bg-amber-50 dark:bg-amber-950/30 p-2.5 space-y-1.5 text-sm">
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                        <span>
+                          官方原定價：
+                          <b>{aiPrice.officialPrice ? `$${aiPrice.officialPrice}` : "查不到"}</b>
+                          {aiPrice.officialPriceYear && `（${aiPrice.officialPriceYear} 年）`}
+                        </span>
+                        <span>
+                          目前新品價：
+                          <b>{aiPrice.newPrice ? `$${aiPrice.newPrice}` : aiPrice.discontinued ? "已停產" : "查不到"}</b>
+                        </span>
                         {(aiPrice.low || aiPrice.high) && (
                           <span>
                             二手：<b>{aiPrice.low ? `$${aiPrice.low}` : "?"}–{aiPrice.high ? `$${aiPrice.high}` : "?"}</b>
-                          </span>
-                        )}
-                        {aiPrice.newPrice && (
-                          <span>
-                            新品：<b>${aiPrice.newPrice}</b>
                           </span>
                         )}
                         {aiPrice.suggested && (
@@ -772,13 +893,13 @@ export function ListingEditor({
                             套用建議價 ${aiPrice.suggested}
                           </button>
                         )}
-                        {aiPrice.newPrice && !listing.originalPrice && (
+                        {(aiPrice.officialPrice || aiPrice.newPrice || aiPrice.discontinued) && (
                           <button
                             type="button"
-                            onClick={() => onField("originalPrice", String(aiPrice.newPrice))}
+                            onClick={applyAiRefs}
                             className="rounded border border-amber-400 px-2 py-1 text-xs"
                           >
-                            新品價填入原價
+                            填入參考價（原定價＋年份、新品價＋日期）
                           </button>
                         )}
                         <button
@@ -789,20 +910,36 @@ export function ListingEditor({
                           存到查價筆記
                         </button>
                       </div>
-                      <p className="text-[10px] text-neutral-500">AI 整理的行情僅供參考，請點來源或上面的平台按鈕確認。</p>
+                      <p className="text-[10px] text-neutral-500">
+                        {aiPrice.checkedAt} 查詢。AI 整理的行情僅供參考，請點來源或上面的平台按鈕確認。
+                      </p>
                     </div>
                   )}
                 </div>
 
-                <label className="block">
-                  {label("查到的價格", "priceRefs", "空格或逗號分隔")}
-                  <input
-                    className={inputCls}
-                    value={listing.priceRefs}
-                    placeholder="例：600 750 800 650 1200"
-                    onChange={(e) => onField("priceRefs", e.target.value)}
-                  />
-                </label>
+                <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+                  <label className="block">
+                    {label("查到的二手價", "priceRefs", "空格或逗號分隔")}
+                    <input
+                      className={inputCls}
+                      value={listing.priceRefs}
+                      placeholder="例：600 750 800 650 1200"
+                      onChange={(e) => {
+                        onField("priceRefs", e.target.value);
+                        if (!listing.priceRefsDate && e.target.value.trim()) onField("priceRefsDate", today());
+                      }}
+                    />
+                  </label>
+                  <label className="block">
+                    {label("查詢日期")}
+                    <input
+                      className={inputCls}
+                      type="date"
+                      value={listing.priceRefsDate}
+                      onChange={(e) => onField("priceRefsDate", e.target.value)}
+                    />
+                  </label>
+                </div>
                 {stats && (
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs rounded-md bg-neutral-50 dark:bg-neutral-900 px-2.5 py-2">
                     <span>{stats.count} 筆 · ${stats.min}–${stats.max}</span>

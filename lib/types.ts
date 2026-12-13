@@ -58,8 +58,16 @@ export interface Listing {
   accessories: string;
   /** 購入時間 */
   purchased: string;
-  /** 原價（數字字串） */
+  /** 原價（數字字串）：刊登時顯示的「原價」 */
   originalPrice: string;
+  /** 查到的參考價：官方原定價（上市時的建議售價）與它的年份 */
+  officialPrice: string;
+  officialPriceYear: string;
+  /** 查到的參考價：目前通路的新品售價與查詢日期 */
+  newPrice: string;
+  newPriceDate: string;
+  /** 停產（查不到目前新品價時的提醒） */
+  discontinued: boolean;
   /** 售價（數字字串） */
   price: string;
   quantity: string;
@@ -70,8 +78,9 @@ export interface Listing {
   description: string;
   /** 不含 # */
   hashtags: string[];
-  /** 查價筆記：查到的價格（逗號分隔）與備註 */
+  /** 查價筆記：查到的二手價格（逗號分隔）、查詢日期與備註 */
   priceRefs: string;
+  priceRefsDate: string;
   priceNote: string;
 }
 
@@ -105,6 +114,9 @@ export interface Product {
   listing?: Listing;
   /** 使用者手動改過的欄位：AI 重新填寫時不覆蓋 */
   editedFields?: (keyof Listing)[];
+  /** 「填完順便查行情」的狀態 */
+  priceStatus?: InfoStatus;
+  priceError?: string;
 }
 
 export interface ApiImage {
@@ -150,10 +162,17 @@ export interface PriceSource {
 export interface PriceResponseBody {
   /** 行情摘要（繁中） */
   summary: string;
+  /** 二手行情 */
   low: number | null;
   high: number | null;
   suggested: number | null;
-  /** 新品／原價參考 */
+  /** 官方原定價（上市時的建議售價）與年份，例如 "2021" */
+  officialPrice: number | null;
+  officialPriceYear: string;
+  /** 目前通路的新品售價（停產則為 null） */
   newPrice: number | null;
+  discontinued: boolean;
+  /** 查詢日期 YYYY-MM-DD */
+  checkedAt: string;
   sources: PriceSource[];
 }

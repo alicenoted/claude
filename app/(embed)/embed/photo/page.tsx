@@ -16,7 +16,10 @@ import {
   formatPrice,
   listingsCsv,
   loadSellerDefaults,
+  applyAutoPrice,
   mergeAiListing,
+  normalizeListing,
+  searchQuery,
 } from "@/lib/listing";
 import { downloadBlob } from "@/lib/zip";
 import {
@@ -31,6 +34,7 @@ import type {
   Listing,
   Photo,
   PhotoRole,
+  PriceResponseBody,
   Product,
   RecognizeResponseBody,
 } from "@/lib/types";
@@ -51,6 +55,7 @@ const RECOG_QUALITY = 0.8;
 const RECOG_MAX_PHOTOS = 10;
 
 const AUTO_GROUP_KEY = "photo-demo:autoGroupOnImport";
+const AUTO_PRICE_KEY = "photo-demo:autoPriceAfterAi";
 
 let seq = 0;
 const newId = (prefix: string) =>
@@ -97,6 +102,8 @@ export default function Home() {
     new Set()
   );
   const [autoGroup, setAutoGroup] = useState(false);
+  /** AI 填完上架資料後順便查行情（預設關閉） */
+  const [autoPrice, setAutoPrice] = useState(false);
   const [groupingIds, setGroupingIds] = useState<Set<string>>(new Set());
   const [groupProgress, setGroupProgress] = useState({ done: 0, total: 0 });
   const [groupError, setGroupError] = useState<string | null>(null);
@@ -116,6 +123,7 @@ export default function Home() {
   const photosRef = useRef<Photo[]>([]);
   const productsRef = useRef<Product[]>([]);
   const autoGroupRef = useRef(false);
+  const autoPriceRef = useRef(false);
   const groupingIdsRef = useRef<Set<string>>(new Set());
   const groupChainRef = useRef<Promise<void>>(Promise.resolve());
   const compressCacheRef = useRef(new Map<string, Promise<CompressedImage>>());
@@ -131,6 +139,15 @@ export default function Home() {
     const saved = window.localStorage.getItem(AUTO_GROUP_KEY) === "1";
     autoGroupRef.current = saved;
     setAutoGroup(saved);
+    const price = window.localStorage.getItem(AUTO_PRICE_KEY) === "1";
+    autoPriceRef.current = price;
+    setAutoPrice(price);
+  }, []);
+
+  const changeAutoPrice = useCallback((on: boolean) => {
+    autoPriceRef.current = on;
+    setAutoPrice(on);
+    window.localStorage.setItem(AUTO_PRICE_KEY, on ? "1" : "0");
   }, []);
 
   // ---------- 自動保存（IndexedDB）----------
@@ -599,7 +616,7 @@ export default function Home() {
           const edited = p.editedFields ?? [];
           return {
             ...p,
-            listing: { ...(p.listing ?? newListing(p)), [key]: value },
+            listing: { ...(normalizeListing(p.listing) ?? newListing(p)), [key]: value },
             editedFields: edited.includes(key) ? edited : [...edited, key],
           };
         })
@@ -663,23 +680,55 @@ export default function Home() {
           });
           setPhotos(photosRef.current);
         }
-        update((p) => ({
-          ...p,
-          info: res.product,
-          infoStatus: "done",
-          listing: mergeAiListing(
-            p.listing ?? newListing(p),
+        const mergeInto = (p: Product) =>
+          mergeAiListing(
+            normalizeListing(p.listing) ?? newListing(p),
             res.listing ?? {},
             p.editedFields,
             overwrite
-          ),
-        }));
+          );
+        update((p) => ({ ...p, info: res.product, infoStatus: "done", listing: mergeInto(p) }));
+
+        // 順便查行情：用剛填好的品牌型號（setState 是延後執行的，所以從目前的快照再算一次）
+        // 處理期間照片組成被改過（結果被丟棄）就不查價
+        const now = productsRef.current.find((p) => p.id === pid);
+        if (autoPriceRef.current && now && now.photoIds.join(",") === signature) {
+          await lookupPriceFor(pid, mergeInto(now));
+        }
       } catch (e) {
         update((p) => ({ ...p, infoStatus: "error", infoError: errMsg(e) }));
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [getCompressed]
   );
+
+  /** 「填完順便查行情」：用 AI 認出的品牌型號查價，結果填入空白的參考價與查價筆記 */
+  const lookupPriceFor = async (pid: string, listing: Listing) => {
+    const query = searchQuery(listing).trim();
+    if (!query) return;
+    const setPrice = (fn: (p: Product) => Product) =>
+      setProducts((prev) => prev.map((p) => (p.id === pid ? fn(p) : p)));
+    setPrice((p) => ({ ...p, priceStatus: "running", priceError: undefined }));
+    try {
+      const r = await postJsonWithRetry<PriceResponseBody>("/api/price", {
+        query,
+        condition: listing.condition || undefined,
+      });
+      setPrice((p) => ({
+        ...p,
+        priceStatus: "done",
+        listing: applyAutoPrice(
+          normalizeListing(p.listing) ?? newListing(p),
+          r,
+          query,
+          p.editedFields
+        ),
+      }));
+    } catch (e) {
+      setPrice((p) => ({ ...p, priceStatus: "error", priceError: errMsg(e) }));
+    }
+  };
 
   const pendingInfo = products.filter(needsAi);
 
@@ -697,7 +746,7 @@ export default function Home() {
 
   const exportCsv = useCallback(() => {
     const rows = productsRef.current.map((p) => ({
-      listing: p.listing ?? newListing(p),
+      listing: normalizeListing(p.listing) ?? newListing(p),
       photos: p.photoIds
         .map((id) => photosRef.current.find((x) => x.id === id))
         .filter((x): x is Photo => !!x),
@@ -776,7 +825,9 @@ export default function Home() {
   const editingProduct = editingIndex >= 0 ? products[editingIndex] : undefined;
 
   const selectedCount = selectedPhotos.size;
-  const anyRunning = products.some((p) => p.infoStatus === "running");
+  const anyRunning = products.some(
+    (p) => p.infoStatus === "running" || p.priceStatus === "running"
+  );
   const busy = grouping || recognizing || anyRunning;
   /** 未分類和商品都有東西時，寬螢幕左右並排（左：未分類，右：商品） */
   const split = pool.length > 0 && products.length > 0;
@@ -1047,6 +1098,18 @@ export default function Home() {
               ? "上架資料已全部由 AI 填過"
               : `🤖 AI 填入上架資料（${pendingInfo.length} 個商品）`}
           </button>
+          <label className="flex items-start gap-2 text-xs text-neutral-600 dark:text-neutral-400">
+            <input
+              type="checkbox"
+              checked={autoPrice}
+              onChange={(e) => changeAutoPrice(e.target.checked)}
+              className="mt-0.5 accent-blue-600"
+            />
+            <span>
+              <span className="font-medium text-neutral-800 dark:text-neutral-200">填完順便查行情</span>
+              ：每件填完後上網查官方原定價（含年份）、目前新品價、二手行情，記到上架資料。每件多 10–20 秒、會用搜尋額度；大量處理時建議關掉，確認型號後再逐件查。
+            </span>
+          </label>
 
           <div className="space-y-3">
             {products.map((product, i) => {
@@ -1159,6 +1222,8 @@ export default function Home() {
           onPhoto={updatePhoto}
           onReorder={(ids) => reorderPhotos(editingProduct.id, ids)}
           onAiFill={(overwrite) => recognizeOne(editingProduct.id, overwrite)}
+          autoPrice={autoPrice}
+          onAutoPrice={changeAutoPrice}
           onPrev={
             editingIndex > 0 ? () => openEditor(products[editingIndex - 1].id) : undefined
           }

@@ -256,11 +256,14 @@ export async function recognizeImage(
 // 二手行情查詢（Google 搜尋 grounding）
 // ---------------------------------------------------------------------------
 
-export const PRICE_PROMPT = (query: string, condition?: string) => `請用 Google 搜尋查「${query}」在台灣的二手行情${condition ? `（賣家的品相：${condition}）` : ""}。
-優先參考蝦皮、旋轉拍賣、露天、Yahoo 拍賣、FB 二手社團的二手售價，以及 PChome、momo、官網的新品價。
+export const PRICE_PROMPT = (query: string, condition?: string, date?: string) => `今天是 ${date ?? "今天"}。請用 Google 搜尋查「${query}」在台灣的價格${condition ? `（賣家的品相：${condition}）` : ""}，三種價格要分開查、不要混在一起：
+
+1. 官方原定價：這個型號「上市時」的官方建議售價（品牌官網、新聞稿、上市報導、評測文章），以及上市／定價的年份。如果是舊款，要找舊款當年的定價，不要拿新款的價格代替。
+2. 目前新品價：現在 PChome、momo、官網等通路「全新品」的實際售價。已停產、買不到全新品就用 null，並把 discontinued 設為 true。
+3. 二手行情：蝦皮、旋轉拍賣、露天、Yahoo 拍賣、FB 二手社團的二手售價區間，並依品相給建議上架價。
 
 只回傳一個 JSON 物件（不要 markdown、不要其他文字）：
-{"summary": "2–4 句繁體中文：二手價大約落在哪裡、新品價多少、影響價格的因素（品相、配件、型號年份）", "low": 二手低價數字或 null, "high": 二手高價數字或 null, "suggested": 依品相建議的上架價數字或 null, "newPrice": 新品價數字或 null}
+{"summary": "2–4 句繁體中文：原定價是哪一年多少、現在新品多少（或已停產）、二手大約落在哪裡、影響價格的因素", "officialPrice": 數字或 null, "officialPriceYear": "西元年份，例如 2021；不確定就空字串", "newPrice": 數字或 null, "discontinued": true 或 false, "low": 二手低價數字或 null, "high": 二手高價數字或 null, "suggested": 建議上架價數字或 null}
 
 價格一律用新台幣整數，查不到就用 null，不要編造。`;
 
@@ -269,7 +272,11 @@ export interface PriceLookup {
   low: number | null;
   high: number | null;
   suggested: number | null;
+  officialPrice: number | null;
+  officialPriceYear: string;
   newPrice: number | null;
+  discontinued: boolean;
+  checkedAt: string;
   sources: { title: string; uri: string }[];
 }
 
@@ -278,11 +285,25 @@ const toPrice = (v: unknown): number | null => {
   return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 };
 
+/** 只接受合理的西元年份（1950 到今年） */
+const toYear = (v: unknown): string => {
+  const m = String(v ?? "").match(/(19|20)\d{2}/);
+  if (!m) return "";
+  const y = Number(m[0]);
+  return y >= 1950 && y <= new Date().getFullYear() ? m[0] : "";
+};
+
+/** 台灣時間的今天 YYYY-MM-DD（server 在 UTC） */
+function todayTaipei(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
+}
+
 export async function lookupPrice(query: string, condition?: string): Promise<PriceLookup> {
   const ai = client();
+  const checkedAt = todayTaipei();
   const response = await ai.models.generateContent({
     model: MODEL,
-    contents: [{ role: "user", parts: [{ text: PRICE_PROMPT(query, condition) }] }],
+    contents: [{ role: "user", parts: [{ text: PRICE_PROMPT(query, condition, checkedAt) }] }],
     // Google 搜尋 grounding 不能和 responseSchema 一起用，所以請模型自己輸出 JSON 再解析
     config: { tools: [{ googleSearch: {} }], temperature: 0.2 },
   });
@@ -313,7 +334,11 @@ export async function lookupPrice(query: string, condition?: string): Promise<Pr
     low: toPrice(parsed?.low),
     high: toPrice(parsed?.high),
     suggested: toPrice(parsed?.suggested),
+    officialPrice: toPrice(parsed?.officialPrice),
+    officialPriceYear: toYear(parsed?.officialPriceYear),
     newPrice: toPrice(parsed?.newPrice),
+    discontinued: parsed?.discontinued === true,
+    checkedAt,
     sources,
   };
 }

@@ -6,6 +6,7 @@
 // localStorage 只有約 5 MB，放不下照片，所以用 IndexedDB。
 
 import { resizeToBlob } from "@/lib/compress";
+import { normalizeListing } from "@/lib/listing";
 import type { Photo, Product } from "@/lib/types";
 
 const DB_NAME = "photo-workspace";
@@ -106,6 +107,9 @@ export async function loadWorkspace(): Promise<Workspace> {
         const changed = photoIds.length !== prod.photoIds.length;
         return {
           ...prod,
+          listing: normalizeListing(prod.listing),
+          // 中斷的自動查價不用接著做
+          ...(prod.priceStatus === "running" ? { priceStatus: undefined } : {}),
           photoIds,
           // 中斷的辨識改回待辨識；照片少了的商品也要重新辨識
           ...(prod.infoStatus === "running" || changed
