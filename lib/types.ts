@@ -8,6 +8,78 @@ export interface Photo {
   /** 來源資料夾（相對路徑）；個別選取的檔案為空字串 */
   folder: string;
   previewUrl: string;
+  /** 這張照片拍的是什麼（正面、吊牌、瑕疵…），上架時用來對照照片與品相 */
+  role?: PhotoRole;
+  /** 補充說明，例如瑕疵位置「左下角刮痕」 */
+  note?: string;
+  /** 角色是使用者自己選的：AI 重新填寫時不覆蓋 */
+  roleEdited?: boolean;
+}
+
+/** 照片角色：上架時讓「第幾張照片＝拍什麼」一目了然，品相說明也能指到照片 */
+export type PhotoRole =
+  | "正面"
+  | "背面"
+  | "側面"
+  | "細節"
+  | "標籤吊牌"
+  | "尺寸標"
+  | "型號序號"
+  | "配件包裝"
+  | "瑕疵"
+  | "使用情境"
+  | "其他";
+
+export type ListingCondition =
+  | "全新未拆"
+  | "全新已拆"
+  | "近全新"
+  | "良好"
+  | "尚可"
+  | "有瑕疵";
+
+/** 二手拍上架需要的資訊，一個欄位一個輸入框 */
+export interface Listing {
+  /** 上架標題（蝦皮上限 120 字、旋轉拍賣 60 字左右，建議 40 字內） */
+  title: string;
+  /** 品名（短，用來搜尋行情） */
+  name: string;
+  category: string;
+  brand: string;
+  model: string;
+  color: string;
+  material: string;
+  /** 尺寸／規格／容量 */
+  size: string;
+  condition: ListingCondition | "";
+  /** 品相說明（使用痕跡、瑕疵位置） */
+  conditionNote: string;
+  /** 附件：盒子、說明書、充電線、防塵袋… */
+  accessories: string;
+  /** 購入時間 */
+  purchased: string;
+  /** 原價（數字字串） */
+  originalPrice: string;
+  /** 售價（數字字串） */
+  price: string;
+  quantity: string;
+  /** 交易方式 */
+  shipping: string[];
+  /** 面交地點 */
+  meetup: string;
+  description: string;
+  /** 不含 # */
+  hashtags: string[];
+  /** 查價筆記：查到的價格（逗號分隔）與備註 */
+  priceRefs: string;
+  priceNote: string;
+}
+
+/** AI 對每張照片的判斷（index 對應送出的照片順序） */
+export interface AiPhotoLabel {
+  index: number;
+  role: PhotoRole;
+  note: string;
 }
 
 /** 商品資訊（階段 3 才會寫入）。 */
@@ -29,6 +101,10 @@ export interface Product {
   info?: ProductInfo;
   infoStatus: InfoStatus;
   infoError?: string;
+  /** 上架資料（使用者可編輯；照片組成改變也不會清掉） */
+  listing?: Listing;
+  /** 使用者手動改過的欄位：AI 重新填寫時不覆蓋 */
+  editedFields?: (keyof Listing)[];
 }
 
 export interface ApiImage {
@@ -54,4 +130,30 @@ export interface RecognizeRequestBody {
 
 export interface RecognizeResponseBody {
   product: ProductInfo;
+  /** AI 填好的上架欄位（不含售價、購入時間等只有賣家知道的欄位） */
+  listing: Partial<Listing>;
+  /** 每張照片的角色與說明 */
+  photos: AiPhotoLabel[];
+}
+
+/** POST /api/price：用 Google 搜尋查二手行情 */
+export interface PriceRequestBody {
+  query: string;
+  condition?: string;
+}
+
+export interface PriceSource {
+  title: string;
+  uri: string;
+}
+
+export interface PriceResponseBody {
+  /** 行情摘要（繁中） */
+  summary: string;
+  low: number | null;
+  high: number | null;
+  suggested: number | null;
+  /** 新品／原價參考 */
+  newPrice: number | null;
+  sources: PriceSource[];
 }

@@ -25,7 +25,7 @@ export const PROJECTS: Project[] = [
     slug: "photo",
     emoji: "📷",
     title: "照片 AI 辨識",
-    description: "匯入照片或資料夾，把同一商品的多張照片分組、辨識商品資訊；進度自動保存",
+    description: "匯入照片分組成商品，AI 填上架資料、照片對照品相、查行情、做商品圖；進度自動保存",
     embedSrc: "/embed/photo",
     status: "ready",
   },

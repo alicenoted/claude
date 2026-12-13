@@ -12,6 +12,14 @@ import {
 } from "@/lib/photo-store";
 import { reportBusy } from "@/lib/projects";
 import {
+  emptyListing,
+  formatPrice,
+  listingsCsv,
+  loadSellerDefaults,
+  mergeAiListing,
+} from "@/lib/listing";
+import { downloadBlob } from "@/lib/zip";
+import {
   fileKey,
   fromDataTransfer,
   fromFileList,
@@ -20,10 +28,13 @@ import {
 } from "@/lib/files";
 import type {
   GroupResponseBody,
+  Listing,
   Photo,
+  PhotoRole,
   Product,
   RecognizeResponseBody,
 } from "@/lib/types";
+import { ListingEditor } from "./components/ListingEditor";
 import { PhotoTile } from "./components/PhotoTile";
 import { ProductCard } from "./components/ProductCard";
 
@@ -34,10 +45,10 @@ const GROUP_QUALITY = 0.7;
 const GROUP_MAX_PER_CALL = 24;
 /** 每次呼叫 base64 總量上限（Vercel request body 上限約 4.5MB） */
 const GROUP_BYTE_BUDGET = 3_000_000;
-/** 商品資訊辨識：每個商品最多送幾張、尺寸 */
+/** AI 填上架資料：每個商品最多送幾張、尺寸（每張都要標記角色，所以送多一點） */
 const RECOG_DIM = 1024;
 const RECOG_QUALITY = 0.8;
-const RECOG_MAX_PHOTOS = 6;
+const RECOG_MAX_PHOTOS = 10;
 
 const AUTO_GROUP_KEY = "photo-demo:autoGroupOnImport";
 
@@ -64,6 +75,20 @@ function withPhotoIds(p: Product, photoIds: string[]): Product {
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** 新的上架資料：帶入賣家預設的交易方式，和已辨識的品名／品牌／分類 */
+function newListing(p: Product): Listing {
+  return emptyListing({
+    ...loadSellerDefaults(),
+    ...(p.info
+      ? { name: p.info.name, brand: p.info.brand, category: p.info.category }
+      : {}),
+  });
+}
+
+/** 還需要 AI 填資料的商品（沒辨識過，或舊版只有品名沒有上架欄位） */
+const needsAi = (p: Product) =>
+  p.infoStatus !== "running" && (p.infoStatus !== "done" || !p.listing);
+
 export default function Home() {
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -78,6 +103,7 @@ export default function Home() {
   const [photoErrors, setPhotoErrors] = useState<Record<string, string>>({});
   const [recognizing, setRecognizing] = useState(false);
   const [zoomId, setZoomId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [importNote, setImportNote] = useState<string | null>(null);
   const [copiedAt, setCopiedAt] = useState(0);
@@ -540,51 +566,148 @@ export default function Home() {
     });
   }, []);
 
-  // ---------- 階段 3：辨識商品資訊 ----------
+  // ---------- 照片角色、上架資料 ----------
 
-  const pendingInfo = products.filter((p) => p.infoStatus !== "done");
+  const updatePhoto = useCallback(
+    (id: string, patch: { role?: PhotoRole; note?: string }) => {
+      photosRef.current = photosRef.current.map((p) =>
+        p.id === id ? { ...p, ...patch, roleEdited: true } : p
+      );
+      setPhotos(photosRef.current);
+    },
+    []
+  );
 
-  const recognizeProducts = useCallback(async () => {
-    if (recognizing) return;
-    setRecognizing(true);
-    const targets = productsRef.current
-      .filter((p) => p.infoStatus !== "done")
-      .map((p) => p.id);
+  /** 調整上架順序（不影響已填的資料） */
+  const reorderPhotos = useCallback((productId: string, photoIds: string[]) => {
+    setProducts((prev) =>
+      prev.map((p) => {
+        if (p.id !== productId) return p;
+        const same =
+          photoIds.length === p.photoIds.length &&
+          photoIds.every((id) => p.photoIds.includes(id));
+        return same ? { ...p, photoIds } : p;
+      })
+    );
+  }, []);
 
-    for (const pid of targets) {
+  const setListingField = useCallback(
+    <K extends keyof Listing>(productId: string, key: K, value: Listing[K]) => {
+      setProducts((prev) =>
+        prev.map((p) => {
+          if (p.id !== productId) return p;
+          const edited = p.editedFields ?? [];
+          return {
+            ...p,
+            listing: { ...(p.listing ?? newListing(p)), [key]: value },
+            editedFields: edited.includes(key) ? edited : [...edited, key],
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const openEditor = useCallback((productId: string) => {
+    setProducts((prev) =>
+      prev.map((p) => (p.id === productId && !p.listing ? { ...p, listing: newListing(p) } : p))
+    );
+    setEditingId(productId);
+  }, []);
+
+  // ---------- 階段 3：AI 填上架資料 ----------
+
+  /**
+   * AI 看一個商品的照片 → 填入上架欄位、標記每張照片。
+   * overwrite=false 只填空白欄位；true 覆蓋 AI 填過的欄位。使用者改過的欄位與照片標記一律保留。
+   */
+  const recognizeOne = useCallback(
+    async (pid: string, overwrite: boolean) => {
       const prod = productsRef.current.find((p) => p.id === pid);
-      if (!prod || prod.infoStatus === "done") continue;
+      if (!prod || prod.infoStatus === "running") return;
       const signature = prod.photoIds.join(",");
-      const update = (patch: Partial<Product>) =>
+      const update = (fn: (p: Product) => Product) =>
         setProducts((prev) =>
           prev.map((p) =>
-            // 辨識期間照片組成被改過，就丟棄這次結果
-            p.id === pid && p.photoIds.join(",") === signature
-              ? { ...p, ...patch }
-              : p
+            // 處理期間照片組成被改過，就丟棄這次結果
+            p.id === pid && p.photoIds.join(",") === signature ? fn(p) : p
           )
         );
 
-      update({ infoStatus: "running", infoError: undefined });
+      update((p) => ({ ...p, infoStatus: "running", infoError: undefined }));
       try {
+        const sentIds: string[] = [];
         const images = [];
         for (const id of prod.photoIds.slice(0, RECOG_MAX_PHOTOS)) {
           const photo = photosRef.current.find((p) => p.id === id);
           if (!photo) continue;
           const img = await getCompressed(photo, RECOG_DIM, RECOG_QUALITY);
           images.push({ data: img.base64, mimeType: img.mimeType });
+          sentIds.push(id);
         }
-        const res = await postJsonWithRetry<RecognizeResponseBody>(
-          "/api/recognize",
-          { images }
+        const res = await postJsonWithRetry<RecognizeResponseBody>("/api/recognize", {
+          images,
+        });
+
+        const labels = new Map(
+          (res.photos ?? [])
+            .filter((l) => sentIds[l.index])
+            .map((l) => [sentIds[l.index], l])
         );
-        update({ info: res.product, infoStatus: "done" });
+        if (labels.size > 0) {
+          photosRef.current = photosRef.current.map((p) => {
+            const l = labels.get(p.id);
+            if (!l || p.roleEdited) return p;
+            if (!overwrite && p.role) return p;
+            return { ...p, role: l.role, note: l.note || (overwrite ? "" : p.note) };
+          });
+          setPhotos(photosRef.current);
+        }
+        update((p) => ({
+          ...p,
+          info: res.product,
+          infoStatus: "done",
+          listing: mergeAiListing(
+            p.listing ?? newListing(p),
+            res.listing ?? {},
+            p.editedFields,
+            overwrite
+          ),
+        }));
       } catch (e) {
-        update({ infoStatus: "error", infoError: errMsg(e) });
+        update((p) => ({ ...p, infoStatus: "error", infoError: errMsg(e) }));
       }
+    },
+    [getCompressed]
+  );
+
+  const pendingInfo = products.filter(needsAi);
+
+  const recognizeProducts = useCallback(async () => {
+    if (recognizing) return;
+    setRecognizing(true);
+    const targets = productsRef.current.filter(needsAi).map((p) => p.id);
+    for (const pid of targets) {
+      const prod = productsRef.current.find((p) => p.id === pid);
+      if (!prod || !needsAi(prod)) continue;
+      await recognizeOne(pid, false);
     }
     setRecognizing(false);
-  }, [recognizing, getCompressed]);
+  }, [recognizing, recognizeOne]);
+
+  const exportCsv = useCallback(() => {
+    const rows = productsRef.current.map((p) => ({
+      listing: p.listing ?? newListing(p),
+      photos: p.photoIds
+        .map((id) => photosRef.current.find((x) => x.id === id))
+        .filter((x): x is Photo => !!x),
+    }));
+    const date = new Date().toISOString().slice(0, 10);
+    downloadBlob(
+      new Blob([listingsCsv(rows)], { type: "text/csv;charset=utf-8" }),
+      `上架資料_${date}.csv`
+    );
+  }, []);
 
   // ---------- 複製清單 ----------
 
@@ -616,8 +739,11 @@ export default function Home() {
     const lines = recognizedProducts
       .filter((p) => checkedProducts.has(p.id))
       .map((p) => {
+        const price = formatPrice(p.listing?.price ?? "");
+        const title = p.listing?.title.trim();
         const brand = p.info!.brand?.trim();
-        return brand ? `${p.info!.name}（${brand}）` : p.info!.name;
+        const name = title || (brand ? `${p.info!.name}（${brand}）` : p.info!.name);
+        return price ? `${name} ${price}` : name;
       });
     if (lines.length === 0) return;
     const text = lines.join("\n");
@@ -635,14 +761,23 @@ export default function Home() {
 
   const zoomPhoto = zoomId ? photoById.get(zoomId) : undefined;
   useEffect(() => {
-    if (!zoomId) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setZoomId(null);
+    if (!zoomId && !editingId) return;
+    // Esc：先關放大圖，再關上架資料
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (zoomId) setZoomId(null);
+      else setEditingId(null);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [zoomId]);
+  }, [zoomId, editingId]);
+
+  const editingIndex = editingId ? products.findIndex((p) => p.id === editingId) : -1;
+  const editingProduct = editingIndex >= 0 ? products[editingIndex] : undefined;
 
   const selectedCount = selectedPhotos.size;
-  const busy = grouping || recognizing;
+  const anyRunning = products.some((p) => p.infoStatus === "running");
+  const busy = grouping || recognizing || anyRunning;
   /** 未分類和商品都有東西時，寬螢幕左右並排（左：未分類，右：商品） */
   const split = pool.length > 0 && products.length > 0;
 
@@ -660,10 +795,10 @@ export default function Home() {
           二手商品照片整理
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-          匯入照片 → 把同一件商品的多張照片分成一組（手動勾選或 AI 自動配對）→ 辨識商品資訊並複製清單。
+          匯入照片 → 把同一件商品的多張照片分成一組（手動勾選或 AI 自動配對）→ AI 看照片填上架資料、標記每張照片 → 查行情定價、產生商品圖 → 複製文字、下載上架包。
         </p>
         <p className="mt-1 text-xs text-neutral-500">
-          照片、分組與辨識結果會自動保存在這台裝置，重新整理或關掉再開都能接著做；按「全部清除」才會刪除。
+          照片、分組與上架資料會自動保存在這台裝置，重新整理或關掉再開都能接著做；按「全部清除」才會刪除。
         </p>
       </header>
 
@@ -877,6 +1012,15 @@ export default function Home() {
             <h2 className="text-sm font-semibold text-neutral-500">
               ③ 商品（{products.length}）
             </h2>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="text-sm text-neutral-600 dark:text-neutral-400 underline"
+              title="一個商品一列，可以用 Excel／Google 試算表打開"
+            >
+              匯出 CSV
+            </button>
             {recognizedProducts.length > 0 && (
               <button
                 type="button"
@@ -888,7 +1032,7 @@ export default function Home() {
             )}
           </div>
           <p className="text-xs text-neutral-500">
-            點照片可勾選，再按其他商品的「移入已選」搬移；✕ 把照片移回未分類；「拆散」整組放回。調整好後再辨識商品資訊。
+            點照片可勾選，再按其他商品的「移入已選」搬移；✕ 把照片移回未分類；「拆散」整組放回。分組調整好後，再讓 AI 填上架資料；按「📝 上架資料」可以逐欄修改、標記照片、查行情、產生商品圖。
           </p>
 
           <button
@@ -898,10 +1042,10 @@ export default function Home() {
             className="w-full rounded-lg bg-blue-600 text-white px-4 py-3 text-sm font-semibold disabled:opacity-50 hover:bg-blue-700 transition-colors"
           >
             {recognizing
-              ? "辨識商品資訊中…"
+              ? "AI 填上架資料中…"
               : pendingInfo.length === 0
-              ? "商品資訊已全部辨識"
-              : `🏷️ 辨識商品資訊（${pendingInfo.length} 個商品）`}
+              ? "上架資料已全部由 AI 填過"
+              : `🤖 AI 填入上架資料（${pendingInfo.length} 個商品）`}
           </button>
 
           <div className="space-y-3">
@@ -929,6 +1073,7 @@ export default function Home() {
                   onRemovePhoto={(photoId) => removeFromProduct(product.id, photoId)}
                   onTogglePhoto={togglePhoto}
                   onZoom={setZoomId}
+                  onEdit={() => openEditor(product.id)}
                 />
               );
             })}
@@ -1001,10 +1146,36 @@ export default function Home() {
         </div>
       )}
 
+      {/* ---------- 上架資料編輯 ---------- */}
+      {editingProduct && (
+        <ListingEditor
+          product={editingProduct}
+          index={editingIndex}
+          total={products.length}
+          photos={editingProduct.photoIds
+            .map((id) => photoById.get(id))
+            .filter((p): p is Photo => !!p)}
+          onField={(key, value) => setListingField(editingProduct.id, key, value)}
+          onPhoto={updatePhoto}
+          onReorder={(ids) => reorderPhotos(editingProduct.id, ids)}
+          onAiFill={(overwrite) => recognizeOne(editingProduct.id, overwrite)}
+          onPrev={
+            editingIndex > 0 ? () => openEditor(products[editingIndex - 1].id) : undefined
+          }
+          onNext={
+            editingIndex < products.length - 1
+              ? () => openEditor(products[editingIndex + 1].id)
+              : undefined
+          }
+          onClose={() => setEditingId(null)}
+          onZoom={setZoomId}
+        />
+      )}
+
       {/* ---------- 放大檢視 ---------- */}
       {zoomPhoto && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/85 flex flex-col items-center justify-center p-4"
           onClick={() => setZoomId(null)}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
