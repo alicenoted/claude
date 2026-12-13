@@ -12,6 +12,8 @@
 | ↗ | 塔羅（外部網站，直接開新分頁） | https://alicenoted.github.io/tarot-app-advance/ |
 | — | LINE Bot（傳照片給 Bot 辨識） | `app/api/line/webhook/route.ts`，見 [docs/line-bot.md](docs/line-bot.md) |
 
+📦 **儲藏室清空計畫**（賣 → 送 → 丟的流程、ADHD 流水線做法、可匯入待辦的檔案）：見 [docs/declutter-plan.md](docs/declutter-plan.md)
+
 ### 側邊欄與「頁面保留」
 
 - 外層殼 `app/(shell)/Shell.tsx` 負責側邊欄；每個項目放在自己的 iframe 裡（來源見 `lib/projects.ts` 的 `embedSrc`）。
