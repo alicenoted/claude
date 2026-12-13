@@ -11,6 +11,7 @@ export function PhotoTile({
   onRemove,
   removeLabel,
   onZoom,
+  badge,
 }: {
   photo: Photo;
   selected: boolean;
@@ -21,6 +22,8 @@ export function PhotoTile({
   onRemove: () => void;
   removeLabel: string;
   onZoom: () => void;
+  /** 商品裡的照片：上架順序與角色（照片與品相對照） */
+  badge?: { n: number; role?: string; defect?: boolean };
 }) {
   return (
     <div
@@ -92,6 +95,17 @@ export function PhotoTile({
       >
         🔍
       </button>
+
+      {badge && !error && (
+        <span
+          className={`absolute bottom-1 left-1 max-w-[calc(100%-2.25rem)] truncate rounded px-1 py-px text-[10px] font-medium text-white ${
+            badge.defect ? "bg-red-600/90" : "bg-black/60"
+          }`}
+        >
+          {badge.n}
+          {badge.role ? ` ${badge.role}` : ""}
+        </span>
+      )}
 
       {busy && (
         <div className="absolute inset-0 bg-black/40 flex items-center justify-center">

@@ -1,10 +1,11 @@
 // 所有「用 Gemini 看照片」的邏輯都在這裡，網頁版與 LINE Bot 共用，改 prompt/schema 只需要改一個地方。
 //
-// - recognizeProduct：同一件商品的多張照片 → 一筆商品資訊（網頁版 /photo 用，app/api/recognize）
+// - recognizeProduct：同一件商品的多張照片 → 商品資訊、上架欄位、每張照片的角色（網頁版 /photo 用，app/api/recognize）
 // - recognizeImage：一張照片 → 畫面裡所有可販售物品的清單（LINE Bot 用，app/api/line/webhook）
 
 import { GoogleGenAI, Type } from "@google/genai";
-import type { ApiImage, ProductInfo } from "@/lib/types";
+import { sanitizeAiListing, sanitizeRole } from "@/lib/listing";
+import type { AiPhotoLabel, ApiImage, Listing, ProductInfo } from "@/lib/types";
 
 const MODEL = "gemini-2.5-flash";
 
@@ -20,47 +21,98 @@ function client(): GoogleGenAI {
 }
 
 // ---------------------------------------------------------------------------
-// 同一件商品的多張照片 → 商品資訊
+// 同一件商品的多張照片 → 商品資訊 + 上架欄位 + 每張照片的角色
 // ---------------------------------------------------------------------------
 
-export const MAX_PRODUCT_IMAGES = 6;
+export const MAX_PRODUCT_IMAGES = 10;
 
-export const PRODUCT_PROMPT = `你是「二手商品上架助理」。以下幾張照片拍的是「同一件商品」（不同角度、細節、吊牌、標籤、包裝）。請綜合所有照片，判斷這件商品是什麼。
+export const PRODUCT_PROMPT = (n: number) => `你是台灣「二手拍賣上架助理」（蝦皮、旋轉拍賣、FB 社團）。以下 ${n} 張照片（編號 0 到 ${n - 1}）拍的是「同一件商品」的不同角度、細節、吊牌、標籤、包裝或瑕疵。請綜合所有照片，幫賣家填好上架資料。
 
-【命名原則】
-- name：繁體中文，具體到可以直接當上架標題的程度（例如「無線藍牙耳機」優於「耳機」、「皮革托特包」優於「包包」）。取主體內容物而不是容器（「乳液」優於「乳液罐」）。
-- brand：從吊牌、標籤、Logo、序號等找品牌或型號（例如「Apple AirPods Pro 2」「UNIQLO」）。看不出來就回傳空字串 ""。
+【只寫照片看得到、或可以合理確定的資訊】看不出來的欄位回傳空字串 ""，不要編造（特別是型號、尺寸、材質）。
 
-【category 必須從以下選一個】
-電子產品、家電、服飾、鞋包配件、美妝保養、廚房用品、家具寢具、書籍文具、玩具運動、食品飲料、其他
+【欄位】
+- name：繁體中文短品名，具體（「無線藍牙耳機」優於「耳機」、「皮革托特包」優於「包包」）。取主體內容物而不是容器（「乳液」優於「乳液罐」）。
+- brand：從吊牌、標籤、Logo 找品牌（例如「UNIQLO」「Apple」「大同」）。
+- model：型號、系列或款式名（例如「AirPods Pro 2」「TAC-10L」）。
+- title：上架標題，40 字以內，格式「品牌 + 型號/品名 + 關鍵規格 + 品相」，例如「大同電鍋 10人份 綠色 近全新」「UNIQLO 輕羽絨外套 M 黑色 二手」。
+- category：從「電子產品、家電、服飾、鞋包配件、美妝保養、廚房用品、家具寢具、書籍文具、玩具運動、食品飲料、其他」選一個。
+- color、material：顏色、材質。
+- size：尺寸／規格／容量（衣服尺碼、鞋碼、公升、吋、容量 ml…），看尺寸標或吊牌。
+- condition：品相，從「全新未拆、全新已拆、近全新、良好、尚可、有瑕疵」選一個。有包裝未拆＝全新未拆；看得到明顯刮痕、污漬、破損＝有瑕疵；正常使用痕跡＝良好。
+- conditionNote：品相說明，具體寫出使用痕跡與瑕疵位置（例如「鍋蓋邊緣輕微刮痕，內鍋無損」）。沒有就 ""。
+- accessories：照片中看得到的附件（盒子、說明書、充電線、防塵袋…）。
+- description：商品描述 2–4 句，口語、誠實，寫特色與適合誰用；不要寫價格與交易方式。
+- hashtags：3–6 個搜尋關鍵字，不含 #（例如「大同電鍋」「二手家電」）。
+- confidence：0 到 1，你對 name + brand 的整體把握度。
 
-【confidence】
-0 到 1 之間的小數，代表你對 name + brand 的整體把握度。`;
+【photos：每張照片一筆】
+- index：照片編號（0 到 ${n - 1}），每張都要有。
+- role：這張照片拍的是什麼，從「正面、背面、側面、細節、標籤吊牌、尺寸標、型號序號、配件包裝、瑕疵、使用情境、其他」選一個。拍到刮痕、污漬、破損、掉漆、起毛球的特寫一律選「瑕疵」。
+- note：10 字內補充，瑕疵照寫位置與狀況（例如「左下角刮痕」），其他照片可空白。`;
+
+const S = { type: Type.STRING };
 
 export const PRODUCT_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
-    name: { type: Type.STRING },
-    category: { type: Type.STRING },
-    brand: { type: Type.STRING },
+    name: S,
+    brand: S,
+    model: S,
+    title: S,
+    category: S,
+    color: S,
+    material: S,
+    size: S,
+    condition: S,
+    conditionNote: S,
+    accessories: S,
+    description: S,
+    hashtags: { type: Type.ARRAY, items: S },
     confidence: { type: Type.NUMBER },
+    photos: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          index: { type: Type.INTEGER },
+          role: S,
+          note: S,
+        },
+        required: ["index", "role", "note"],
+        propertyOrdering: ["index", "role", "note"],
+      },
+    },
   },
-  required: ["name", "category", "brand", "confidence"],
-  propertyOrdering: ["name", "category", "brand", "confidence"],
+  required: [
+    "name", "brand", "model", "title", "category", "color", "material", "size",
+    "condition", "conditionNote", "accessories", "description", "hashtags", "confidence", "photos",
+  ],
+  propertyOrdering: [
+    "photos", "name", "brand", "model", "category", "color", "material", "size",
+    "condition", "conditionNote", "accessories", "title", "description", "hashtags", "confidence",
+  ],
 };
 
-export async function recognizeProduct(images: ApiImage[]): Promise<ProductInfo> {
+export interface ProductRecognition {
+  product: ProductInfo;
+  listing: Partial<Listing>;
+  photos: AiPhotoLabel[];
+}
+
+export async function recognizeProduct(images: ApiImage[]): Promise<ProductRecognition> {
   const ai = client();
+  const sent = images.slice(0, MAX_PRODUCT_IMAGES);
   const response = await ai.models.generateContent({
     model: MODEL,
     contents: [
       {
         role: "user",
         parts: [
-          { text: PRODUCT_PROMPT },
-          ...images.slice(0, MAX_PRODUCT_IMAGES).map((img) => ({
-            inlineData: { mimeType: img.mimeType, data: img.data },
-          })),
+          { text: PRODUCT_PROMPT(sent.length) },
+          ...sent.flatMap((img, i) => [
+            { text: `照片 ${i}：` },
+            { inlineData: { mimeType: img.mimeType, data: img.data } },
+          ]),
         ],
       },
     ],
@@ -73,7 +125,34 @@ export async function recognizeProduct(images: ApiImage[]): Promise<ProductInfo>
 
   const text = response.text;
   if (!text) throw new EmptyModelResponseError("Empty response from model");
-  return JSON.parse(text) as ProductInfo;
+  const raw = JSON.parse(text) as Record<string, unknown>;
+  const listing = sanitizeAiListing(raw);
+
+  const seen = new Set<number>();
+  const photos: AiPhotoLabel[] = [];
+  for (const p of Array.isArray(raw.photos) ? raw.photos : []) {
+    const idx = Number((p as { index?: unknown }).index);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= sent.length || seen.has(idx)) continue;
+    seen.add(idx);
+    const note = (p as { note?: unknown }).note;
+    photos.push({
+      index: idx,
+      role: sanitizeRole((p as { role?: unknown }).role),
+      note: typeof note === "string" ? note.trim() : "",
+    });
+  }
+  photos.sort((a, b) => a.index - b.index);
+
+  return {
+    product: {
+      name: listing.name || "",
+      category: listing.category || "其他",
+      brand: listing.brand || "",
+      confidence: typeof raw.confidence === "number" ? raw.confidence : 0,
+    },
+    listing,
+    photos,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -171,4 +250,70 @@ export async function recognizeImage(
   const text = response.text;
   if (!text) throw new EmptyModelResponseError("Empty response from model");
   return JSON.parse(text) as ItemsInPhoto;
+}
+
+// ---------------------------------------------------------------------------
+// 二手行情查詢（Google 搜尋 grounding）
+// ---------------------------------------------------------------------------
+
+export const PRICE_PROMPT = (query: string, condition?: string) => `請用 Google 搜尋查「${query}」在台灣的二手行情${condition ? `（賣家的品相：${condition}）` : ""}。
+優先參考蝦皮、旋轉拍賣、露天、Yahoo 拍賣、FB 二手社團的二手售價，以及 PChome、momo、官網的新品價。
+
+只回傳一個 JSON 物件（不要 markdown、不要其他文字）：
+{"summary": "2–4 句繁體中文：二手價大約落在哪裡、新品價多少、影響價格的因素（品相、配件、型號年份）", "low": 二手低價數字或 null, "high": 二手高價數字或 null, "suggested": 依品相建議的上架價數字或 null, "newPrice": 新品價數字或 null}
+
+價格一律用新台幣整數，查不到就用 null，不要編造。`;
+
+export interface PriceLookup {
+  summary: string;
+  low: number | null;
+  high: number | null;
+  suggested: number | null;
+  newPrice: number | null;
+  sources: { title: string; uri: string }[];
+}
+
+const toPrice = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : Number(String(v ?? "").replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+};
+
+export async function lookupPrice(query: string, condition?: string): Promise<PriceLookup> {
+  const ai = client();
+  const response = await ai.models.generateContent({
+    model: MODEL,
+    contents: [{ role: "user", parts: [{ text: PRICE_PROMPT(query, condition) }] }],
+    // Google 搜尋 grounding 不能和 responseSchema 一起用，所以請模型自己輸出 JSON 再解析
+    config: { tools: [{ googleSearch: {} }], temperature: 0.2 },
+  });
+
+  const text = response.text?.trim();
+  if (!text) throw new EmptyModelResponseError("Empty response from model");
+
+  let parsed: Record<string, unknown> | null = null;
+  const json = text.match(/\{[\s\S]*\}/)?.[0];
+  if (json) {
+    try {
+      parsed = JSON.parse(json) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+  const seen = new Set<string>();
+  const sources = chunks
+    .map((c) => ({ title: c.web?.title ?? "", uri: c.web?.uri ?? "" }))
+    .filter((s) => s.uri && !seen.has(s.uri) && seen.add(s.uri))
+    .slice(0, 8);
+
+  return {
+    summary:
+      typeof parsed?.summary === "string" ? parsed.summary : text.replace(/```(json)?/g, "").trim(),
+    low: toPrice(parsed?.low),
+    high: toPrice(parsed?.high),
+    suggested: toPrice(parsed?.suggested),
+    newPrice: toPrice(parsed?.newPrice),
+    sources,
+  };
 }

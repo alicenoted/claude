@@ -1,7 +1,7 @@
 // 照片整理進度的自動保存（IndexedDB，存在這台裝置的瀏覽器裡）。
 //
 // - images：每張照片縮到最長邊 1600px 的 JPEG（約 200–400 KB），重新整理後仍可再分組 / 辨識
-// - meta：照片清單順序、商品分組與辨識結果、勾選狀態
+// - meta：照片清單順序、照片角色與說明、商品分組、上架資料、勾選狀態
 //
 // localStorage 只有約 5 MB，放不下照片，所以用 IndexedDB。
 
@@ -27,6 +27,9 @@ interface StoredPhoto {
   key: string;
   name: string;
   folder: string;
+  role?: Photo["role"];
+  note?: string;
+  roleEdited?: boolean;
 }
 
 interface StoredMeta {
@@ -125,7 +128,15 @@ export async function loadWorkspace(): Promise<Workspace> {
 /** 保存清單與商品分組（不含照片檔） */
 export async function saveMeta(ws: Workspace): Promise<void> {
   const meta: StoredMeta = {
-    photos: ws.photos.map(({ id, key, name, folder }) => ({ id, key, name, folder })),
+    photos: ws.photos.map(({ id, key, name, folder, role, note, roleEdited }) => ({
+      id,
+      key,
+      name,
+      folder,
+      role,
+      note,
+      roleEdited,
+    })),
     products: ws.products,
     checkedProducts: [...ws.checkedProducts],
   };
