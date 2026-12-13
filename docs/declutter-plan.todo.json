@@ -1,0 +1,354 @@
+{
+  "tasks": [
+    {
+      "id": "8h1xh46kwatg",
+      "title": "① 準備分類工具",
+      "priority": "high",
+      "due": "2026-12-12",
+      "repeat": "none",
+      "note": "先備好再開始，才不會做到一半卡住",
+      "subtasks": [
+        {
+          "id": "qim16blpffbg",
+          "title": "準備 4 個箱子／袋子，貼上：賣、送、丟、留",
+          "done": false
+        },
+        {
+          "id": "llkzimrfj66k",
+          "title": "準備麥克筆、膠帶、抹布",
+          "done": false
+        },
+        {
+          "id": "iv9463ofpx1j",
+          "title": "手機清出照片空間",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 20,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "i832clvlepcc",
+      "title": "② 清空儲藏室，逐件分成 賣／送／丟／留",
+      "priority": "high",
+      "due": "2026-12-13",
+      "repeat": "none",
+      "note": "原則：一年沒用過、又不是紀念品 → 不留。猶豫超過 10 秒的先放「賣」",
+      "subtasks": [
+        {
+          "id": "gvymeatb7joz",
+          "title": "全部搬出來",
+          "done": false
+        },
+        {
+          "id": "potr3gm15jui",
+          "title": "逐件分類進 4 個箱子",
+          "done": false
+        },
+        {
+          "id": "tsm526q8qj7k",
+          "title": "「留」的東西擦乾淨放回",
+          "done": false
+        },
+        {
+          "id": "u3pk2dhiad3w",
+          "title": "「丟」的先移到門口",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 180,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "5eje1badcqfu",
+      "title": "③ 「賣」的東西：拍照＋記錄＋查行情",
+      "priority": "high",
+      "due": "2026-12-14",
+      "repeat": "none",
+      "note": "自然光、白牆或素色背景；查價要看「已售出」價格，不是開價",
+      "subtasks": [
+        {
+          "id": "rrna33voaxrk",
+          "title": "每件拍 3–5 張（正面、背面、細節、瑕疵）",
+          "done": false
+        },
+        {
+          "id": "r5dijgnyrbe9",
+          "title": "記下品牌、型號、尺寸、購買年份",
+          "done": false
+        },
+        {
+          "id": "lrb1lqx3rv4n",
+          "title": "上網查同款已售出價格",
+          "done": false
+        },
+        {
+          "id": "ubnpa7htwuh6",
+          "title": "決定價格：行情價再加 10% 留議價空間",
+          "done": false
+        },
+        {
+          "id": "4o7ymo85juye",
+          "title": "評估：賣價低於 100 元或很難寄 → 改放「送」",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 120,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "f1c0rj45429q",
+      "title": "④ 選平台上架",
+      "priority": "high",
+      "due": "2026-12-15",
+      "repeat": "none",
+      "note": "衣物小物：旋轉拍賣、蝦皮｜家具家電大件：FB Marketplace、在地二手社團（面交）｜書：讀冊二手、茉莉｜3C：二手收購店｜名牌：二手精品寄賣",
+      "subtasks": [
+        {
+          "id": "y22mof4m4u3h",
+          "title": "統一寫好文案範本（品名、狀況、尺寸、價格、面交地點）",
+          "done": false
+        },
+        {
+          "id": "rdsdoz0fovl2",
+          "title": "全部上架",
+          "done": false
+        },
+        {
+          "id": "ctr6ygl2pq1j",
+          "title": "設定「賣到 1/10 為止」的截止日",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 120,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "vyzbzgc22li0",
+      "title": "⑤ 回覆詢問、安排面交／寄貨",
+      "priority": "mid",
+      "due": "2026-12-20",
+      "repeat": "none",
+      "note": "回覆越快越好成交；面交選超商或捷運站等公開地點",
+      "subtasks": [
+        {
+          "id": "0id2x81pnrak",
+          "title": "回覆訊息",
+          "done": false
+        },
+        {
+          "id": "2wjilko7fd3n",
+          "title": "安排面交或超商店到店寄貨",
+          "done": false
+        },
+        {
+          "id": "x8gam855dnwa",
+          "title": "賣掉的下架、記錄收入",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": null,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "4a1d4l44ytfu",
+      "title": "⑥ 第一次降價（沒人問的降 20%）",
+      "priority": "mid",
+      "due": "2026-12-27",
+      "repeat": "none",
+      "note": "兩週沒人問＝價格太高或照片不吸引人",
+      "subtasks": [
+        {
+          "id": "y13q8d193fr6",
+          "title": "沒人問的降價 20%",
+          "done": false
+        },
+        {
+          "id": "o8zva2u1n3yg",
+          "title": "重拍照片不好的",
+          "done": false
+        },
+        {
+          "id": "qlayv29rij08",
+          "title": "小東西改成組合包一起賣",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 45,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "l64nkk0fyoub",
+      "title": "⑦ 第二次降價／出清價",
+      "priority": "mid",
+      "due": "2027-01-03",
+      "repeat": "none",
+      "note": "目標是清空，不是賺最多",
+      "subtasks": [
+        {
+          "id": "npx63subd9o5",
+          "title": "再降價或標「便宜出清」",
+          "done": false
+        },
+        {
+          "id": "igja7vnq8cjv",
+          "title": "大件改成「自取半價」",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 30,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "h8hwpogisgic",
+      "title": "⑧ 截止：賣不掉的轉送人",
+      "priority": "high",
+      "due": "2027-01-10",
+      "repeat": "none",
+      "note": "還能用的優先送：FB 免費贈送社團、親友、慈善二手店（捐前先打電話問收不收）",
+      "subtasks": [
+        {
+          "id": "e57flvbfpdbz",
+          "title": "全部下架",
+          "done": false
+        },
+        {
+          "id": "zeqxhzjtlzx2",
+          "title": "PO 到免費贈送社團",
+          "done": false
+        },
+        {
+          "id": "0cka9vfh4are",
+          "title": "聯絡慈善二手店確認收哪些",
+          "done": false
+        },
+        {
+          "id": "cn1p02mg8ylc",
+          "title": "送出去",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 90,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "dlwotnaad85j",
+      "title": "⑨ 丟：依種類正確處理",
+      "priority": "high",
+      "due": "2027-01-17",
+      "repeat": "none",
+      "note": "大型家具：預約清潔隊大型廢棄物（打 1999 或該區清潔隊）｜電視冰箱洗衣機冷氣：環境部回收專線 0800-085-717｜電池、燈管：超商或量販店回收",
+      "subtasks": [
+        {
+          "id": "dbesca2uicmp",
+          "title": "一般垃圾、資源回收分好",
+          "done": false
+        },
+        {
+          "id": "ax3jcs79rb8m",
+          "title": "預約大型廢棄物清運",
+          "done": false
+        },
+        {
+          "id": "ur0s42n3w4oq",
+          "title": "廢家電聯絡回收",
+          "done": false
+        },
+        {
+          "id": "6pmak1r0oiby",
+          "title": "電池、燈管拿去回收",
+          "done": false
+        },
+        {
+          "id": "9rqgui0cusmr",
+          "title": "舊手機、硬碟先清除資料",
+          "done": false
+        },
+        {
+          "id": "k3s1q16tkrt6",
+          "title": "有個資的文件先碎紙",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 120,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    },
+    {
+      "id": "qen8mq6v2dot",
+      "title": "⑩ 收尾：整理儲藏室、定規則",
+      "priority": "low",
+      "due": "2027-01-24",
+      "repeat": "none",
+      "note": "以後「一進一出」：買一個新的就出清一個舊的",
+      "subtasks": [
+        {
+          "id": "kvhmzkb595uo",
+          "title": "打掃儲藏室",
+          "done": false
+        },
+        {
+          "id": "w2jytmd75fsg",
+          "title": "留下的東西貼標籤分區",
+          "done": false
+        },
+        {
+          "id": "nkvxz4wb3msf",
+          "title": "算一下總共賣了多少錢 🎉",
+          "done": false
+        }
+      ],
+      "done": false,
+      "doneAt": null,
+      "estimatedMin": 60,
+      "elapsedSec": 0,
+      "running": false,
+      "timerStartedAt": null,
+      "createdAt": "2026-12-06T06:40:29.871097+00:00"
+    }
+  ]
+}
