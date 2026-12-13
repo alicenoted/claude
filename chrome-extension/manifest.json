@@ -4,7 +4,20 @@
   "short_name": "Dev Notes",
   "version": "1.0.0",
   "description": "在網頁上圈選要調整的地方並寫下修改 note；另外記錄開發心得，一鍵整理成分享文章或履歷素材。",
-  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting", "contextMenus"],
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "activeTab",
+    "scripting",
+    "contextMenus",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://api.github.com/*"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "background.js"
   },
