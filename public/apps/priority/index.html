@@ -16,14 +16,6 @@ header{max-width:1240px;margin:0 auto;padding:28px 20px 12px;display:flex;flex-w
 h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
 #status{margin:0;color:var(--mute);font-size:14px}
 #status.warn,.warn{color:var(--danger)}
-#login{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:20px;z-index:30}
-#login[hidden]{display:none}
-#login form{max-width:360px;width:100%;display:grid;gap:10px}
-#login h2{display:block;font-size:24px;margin:0}
-#login p{margin:0;color:var(--mute);font-size:14px}
-#login p.warn{color:var(--danger);min-height:1.4em}
-#login input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-#login button{background:var(--ink);color:var(--bg);min-height:44px;font-weight:700}
 .foot{max-width:1240px;margin:-72px auto 0;padding:0 20px 40px;display:flex;gap:16px;flex-wrap:wrap}
 .foot button{color:var(--mute);font-size:14px;text-decoration:underline;min-height:44px}
 main{max-width:1240px;margin:0 auto;padding:8px 20px 96px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
@@ -78,21 +70,12 @@ body.drag-on{user-select:none;-webkit-user-select:none}
     <form class="add" data-cat="short"><input id="add-short" placeholder="新增短期專案…" autocomplete="off" aria-label="新增短期可快速執行專案"><button>新增</button></form>
   </section>
 </main>
-<div class="foot"><button type="button" id="refreshBtn">重新同步</button><button type="button" id="lockBtn">切換密語</button></div>
+<div class="foot"><button type="button" id="refreshBtn">重新同步</button></div>
 <div id="toast" hidden role="status"><span></span><button type="button">復原</button></div>
-<div id="login" hidden>
-  <form id="loginForm">
-    <h2>輸入通關密語</h2>
-    <p>跟「離職 Checklist」同一組密語（Vercel 環境變數 APP_PASSPHRASE）。輸入一次後這台裝置會記住。</p>
-    <input id="loginInput" type="password" autocomplete="current-password" aria-label="通關密語">
-    <p id="loginErr" class="warn"></p>
-    <button>進入</button>
-  </form>
-</div>
 <script>
 {
 const API='/api/priority/state';
-const PASS_KEY='priority-pass',SHARED_PASS_KEY='exit-checklist-pass',CACHE_KEY='priority-cache-v1';
+const CACHE_KEY='priority-cache-v1';
 const CATS={long:'長期耗能',short:'短期可快速執行'};
 const $=s=>document.querySelector(s);
 const statusEl=$('#status');
@@ -105,7 +88,7 @@ const ICON={
 
 /* state: items = [{id,title,cat,rank}] */
 let items=[],rev=0,loaded=false,editing=null,drag=null,openId=null;
-let pass='',mode='cloud'; // cloud | local（雲端未設定時只存在這台裝置）
+let mode='cloud'; // cloud | local（雲端未設定時只存在這台裝置）
 let dirty=false,saving=false,saveT=0;
 
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
@@ -258,7 +241,7 @@ function cancelDrag(){if(!drag)return;drag.ph.remove();cleanup();drag=null;rende
 
 /* ---- cloud sync ---- */
 async function api(method,body){
-  const resp=await fetch(API,{method,cache:'no-store',headers:{'Content-Type':'application/json','x-passphrase':pass},body:body&&JSON.stringify(body)});
+  const resp=await fetch(API,{method,cache:'no-store',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
   let data=null;try{data=await resp.json()}catch(e){}
   return {status:resp.status,data:data||{}};
 }
@@ -272,70 +255,45 @@ async function save(){
       items=clean(r.data.state);rev=r.data.rev;dirty=false;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
       setStatus('其他裝置剛改過，已換成最新內容；剛才那一步請再做一次。',true);
     }
-    else if(r.status===401){dirty=true;showLogin('密語已變更，請重新輸入。')}
     else{dirty=true;setStatus('儲存失敗，稍後會再試。',true);saveT=setTimeout(save,5000)}
   }catch(e){dirty=true;setStatus('連不上網路，恢復後會自動儲存。',true);saveT=setTimeout(save,5000)}
   finally{saving=false}
 }
 async function pull(){
-  if(mode!=='cloud'||!pass||dirty||saving||editing||drag)return;
+  if(mode!=='cloud'||!loaded||dirty||saving||editing||drag)return;
   try{
     const r=await api('GET');
     if(r.status===200){
       if(r.data.rev!==rev&&!dirty&&!saving){items=clean(r.data.state);rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));render()}
       if(!dirty)setStatus('已同步 '+now());
-    }else if(r.status===401)showLogin('密語已變更，請重新輸入。');
+    }
   }catch(e){}
 }
-function showLogin(msg){
-  $('#login').hidden=false;$('#loginErr').textContent=msg||'';
-  const i=$('#loginInput');i.value='';setTimeout(()=>i.focus(),0);
-}
-async function connect(p,fromSaved){
-  pass=p;
+async function connect(){
+  const localOnly=rev===0&&items.length>0; // 雲端設定前存在這台裝置的內容
   let r;
-  try{r=await api('GET')}catch(e){setStatus('連不上網路，先顯示這台裝置上次的內容。',true);loaded=true;render();return true}
+  try{r=await api('GET')}catch(e){setStatus('連不上網路，先顯示這台裝置上次的內容。',true);loaded=true;render();return}
+  loaded=true;
   if(r.status===200){
-    ls(PASS_KEY,p);$('#login').hidden=true;
-    items=clean(r.data.state);rev=r.data.rev;loaded=true;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
-    setStatus('已同步 '+now());return true;
+    if(r.data.rev===0&&localOnly){mode='cloud';changed();return} // 雲端還是空的：把本機內容搬上去
+    items=clean(r.data.state);rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
+    setStatus('已同步 '+now());return;
   }
-  if(r.status===401){pass='';if(fromSaved)ls(PASS_KEY,null);return false}
-  if(r.data.error==='storage_not_configured'||r.data.error==='passphrase_not_configured'){
-    mode='local';loaded=true;$('#login').hidden=true;render();
-    setStatus('雲端資料庫還沒設定，目前只存在這台裝置（設定方式見 docs/priority.md）。',true);return true;
+  if(r.data.error==='storage_not_configured'){
+    mode='local';render();
+    setStatus('雲端資料庫還沒設定，目前只存在這台裝置（設定方式見 docs/priority.md）。',true);return;
   }
-  setStatus('伺服器暫時有問題，先顯示這台裝置上次的內容。',true);loaded=true;render();return true;
+  setStatus('伺服器暫時有問題，先顯示這台裝置上次的內容。',true);render();
 }
-$('#loginForm').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const v=$('#loginInput').value;if(!v)return;
-  const b=$('#loginForm button');b.disabled=true;b.textContent='驗證中…';
-  const ok=await connect(v,false);
-  b.disabled=false;b.textContent='進入';
-  if(!ok)showLogin('密語不對，請再試一次。');
-});
-$('#lockBtn').onclick=()=>{ls(PASS_KEY,null);pass='';showLogin('')};
 $('#refreshBtn').onclick=()=>{if(dirty){clearTimeout(saveT);save()}else{setStatus('同步中…');pull()}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
 addEventListener('focus',pull);
 setInterval(()=>{if(document.visibilityState==='visible')pull()},20000);
 addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}});
 
-(async()=>{
-  try{const c=JSON.parse(ls(CACHE_KEY)||'null');if(c){items=clean(c);rev=Number(c.rev)||0}}catch(e){}
-  render();
-  const saved=ls(PASS_KEY),shared=ls(SHARED_PASS_KEY);
-  if(saved&&await connect(saved,true))return;
-  if(shared&&shared!==saved&&await connect(shared,false))return;
-  pass='';
-  // 先問伺服器有沒有設定雲端；沒設定就直接用本機模式，不跳密語框
-  try{
-    const r=await api('GET');
-    if(r.data.error==='storage_not_configured'||r.data.error==='passphrase_not_configured'){await connect('',false);return}
-  }catch(e){}
-  showLogin('');
-})();
+try{const c=JSON.parse(ls(CACHE_KEY)||'null');if(c){items=clean(c);rev=Number(c.rev)||0}}catch(e){}
+render();
+connect();
 }
 </script>
 </body>

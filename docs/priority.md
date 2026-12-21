@@ -19,14 +19,18 @@
 - **前端**：`public/apps/priority/index.html`（純靜態），在 `/priority` 嵌入側邊欄
 - **後端**：`app/api/priority/state/route.ts`
 - **資料庫**：跟離職 Checklist 共用同一個 Vercel KV（Upstash Redis），存在 `priority:state` 這個 key
-- **密語**：跟離職 Checklist 共用 `APP_PASSPHRASE`。不是為了保密，是避免任何知道網址的人都能改或清空清單。
-  在離職 Checklist 輸入過密語的裝置會自動沿用，不用再輸入一次。
+- **不用密語**：內容不需要保密，打開就能用。代價是知道網址的人都能看到和修改這份清單。
 
-設定步驟跟 [離職 Checklist](exit-checklist.md#啟用步驟在現有的-photo-ai-demo-vercel-專案上設定約-5-分鐘) 一樣：
-在 Vercel 的 `photo-ai-demo` 專案連接 KV、設定 `APP_PASSPHRASE`，再 Redeploy。兩個項目設定一次就都能用。
+### 設定（只要做一次，約 3 分鐘）
+
+1. Vercel 的 `photo-ai-demo` 專案頁 → **Storage** 分頁 → **Create Database** → 選 **Upstash for Redis**（或 KV）。
+2. 建立後點 **Connect** 連到這個專案，會自動加上 `KV_REST_API_URL`、`KV_REST_API_TOKEN`。
+3. 回 **Deployments**，對最新一筆 **Redeploy**。
+
+不需要設定 `APP_PASSPHRASE`（那是離職 Checklist 才要的）。
 
 **還沒設定時**：頁面照樣能用，但資料只存在這台裝置的瀏覽器裡，頁首會顯示提醒。
-設定好之後，本機的內容不會自動搬上雲端；先在雲端版重新新增即可（數量不多時最快）。
+設定好之後第一次打開，如果雲端還是空的，會自動把這台裝置上的內容搬上去。
 
 ### 同時在兩台裝置改的時候
 
