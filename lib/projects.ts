@@ -49,7 +49,7 @@ export const PROJECTS: Project[] = [
     slug: "priority",
     emoji: "📌",
     title: "專案優先順序",
-    description: "「長期耗能」與「短期可快速執行」兩欄排序，拖曳調整、跨裝置同步",
+    description: "依類別分欄排出優先順序（長期耗能、短期可快速執行…可自訂），拖曳調整、跨裝置同步",
     embedSrc: "/apps/priority/index.html",
     status: "ready",
   },
