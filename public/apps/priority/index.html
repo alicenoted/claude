@@ -21,12 +21,9 @@ h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:700;lett
 main{max-width:1240px;margin:0 auto;padding:8px 20px 96px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
 .col{background:var(--plane);padding:18px 16px 16px}
 h2{font-size:20px;margin:0 0 12px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px;overflow-wrap:anywhere}
-header .tools{margin-left:auto;display:flex;gap:8px}
+header .tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
 .tbtn{border:1px solid var(--ink);padding:0 14px;min-height:44px;font-size:15px;font-weight:500}
-.addcol{border:2px dashed var(--line);min-height:150px;display:grid;place-items:center;padding:16px}
-.addcol>button{width:100%;min-height:118px;font-size:18px;font-weight:700;color:var(--mute);display:grid;place-items:center;gap:4px}
-.addcol>button:hover{color:var(--ink)}
-.addcol>button b{font-size:40px;line-height:1;font-weight:400}
+.addcol{border:2px dashed var(--line);display:grid;place-items:center;padding:16px}
 .addcol form{width:100%;display:grid;gap:8px}
 .addcol input,.cat-row input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
 .addcol .row{display:flex;gap:8px}
@@ -80,7 +77,7 @@ body.drag-on{user-select:none;-webkit-user-select:none}
 <header>
   <h1>專案優先順序</h1>
   <p id="status">連線中…</p>
-  <div class="tools"><button type="button" class="tbtn" id="editCats">編輯類別</button></div>
+  <div class="tools"><button type="button" class="tbtn" id="addCatBtn" aria-label="新增類別">＋ 新增類別</button><button type="button" class="tbtn" id="editCats">編輯類別</button></div>
 </header>
 <main id="board"></main>
 <div class="foot"><button type="button" id="refreshBtn">重新同步</button></div>
@@ -150,28 +147,24 @@ function column(c){
   sec.append(h,ol,f);
   return sec;
 }
+/* 「＋ 新增類別」按下後才出現的那一欄；沒在新增時不佔位置 */
 function addTile(){
   const t=el('section','addcol');t.id='addCol';
-  if(!addingCat){
-    const b=el('button');b.type='button';b.setAttribute('aria-label','新增類別');
-    b.append(el('b','','+'),el('span','','新增類別'));
-    b.onclick=()=>{addingCat=true;renderCols();const i=$('#newCat');if(i)i.focus()};
-    t.append(b);
-  }else{
-    const f=el('form');
-    const inp=el('input');inp.id='newCat';inp.placeholder='類別名稱，例如：等別人回覆';inp.autocomplete='off';inp.setAttribute('aria-label','新類別名稱');
-    const row=el('div','row');
-    const cancel=el('button','','取消');cancel.type='button';cancel.onclick=()=>{addingCat=false;renderCols()};
-    const go=el('button','go','新增類別');
-    row.append(cancel,go);f.append(inp,row);
-    f.addEventListener('submit',e=>{
-      e.preventDefault();
-      const name=inp.value.trim();if(!name){inp.focus();return}
-      cats.push({id:newId(),name});addingCat=false;changed();
-    });
-    inp.addEventListener('keydown',e=>{if(e.key==='Escape'){addingCat=false;renderCols()}});
-    t.append(f);
-  }
+  const f=el('form');
+  const inp=el('input');inp.id='newCat';inp.placeholder='類別名稱，例如：等別人回覆';inp.autocomplete='off';inp.setAttribute('aria-label','新類別名稱');
+  const row=el('div','row');
+  const cancel=el('button','','取消');cancel.type='button';cancel.onclick=()=>{addingCat=false;renderCols();$('#addCatBtn').focus()};
+  const go=el('button','go','新增類別');
+  row.append(cancel,go);f.append(inp,row);
+  f.addEventListener('submit',e=>{
+    e.preventDefault();
+    const name=inp.value.trim();if(!name){inp.focus();return}
+    cats.push({id:newId(),name});addingCat=false;changed();
+    const sec=document.querySelector('.col[data-cat="'+CSS.escape(cats[cats.length-1].id)+'"]');
+    if(sec)sec.scrollIntoView({block:'nearest'});
+  });
+  inp.addEventListener('keydown',e=>{if(e.key==='Escape'){addingCat=false;renderCols();$('#addCatBtn').focus()}});
+  t.append(f);
   return t;
 }
 /* 依 cats 建立／排列欄位；已存在的欄位保留（輸入框裡打到一半的字不會不見） */
@@ -180,10 +173,10 @@ function renderCols(){
   const have=new Map([...board.querySelectorAll('.col')].map(x=>[x.dataset.cat,x]));
   const want=cats.map(c=>{const sec=have.get(c.id)||column(c);have.delete(c.id);return sec});
   have.forEach(x=>x.remove());
-  const oldTile=$('#addCol'),keepTile=oldTile&&addingCat&&oldTile.querySelector('form');
-  const tile=keepTile?oldTile:addTile();
-  if(oldTile&&!keepTile)oldTile.remove();
-  [...want,tile].forEach((node,i)=>{if(board.children[i]!==node)board.insertBefore(node,board.children[i]||null)});
+  const oldTile=$('#addCol');
+  const tile=addingCat?(oldTile||addTile()):null;
+  if(oldTile&&!addingCat)oldTile.remove();
+  [...want,...(tile?[tile]:[])].forEach((node,i)=>{if(board.children[i]!==node)board.insertBefore(node,board.children[i]||null)});
   cats.forEach(c=>{
     const sec=board.querySelector('.col[data-cat="'+CSS.escape(c.id)+'"]');
     sec.querySelector('.cname').textContent=c.name;
@@ -399,6 +392,10 @@ function renderCatPanel(){
 function openCats(){$('#catPanel').hidden=false;renderCatPanel();const f=$('#catList input');if(f)f.focus()}
 function closeCats(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();catEditing=false;$('#catPanel').hidden=true;$('#editCats').focus()}
 $('#editCats').onclick=openCats;
+$('#addCatBtn').onclick=()=>{
+  if(!addingCat){addingCat=true;renderCols()}
+  const i=$('#newCat');if(i){i.scrollIntoView({block:'nearest'});i.focus()}
+};
 $('#catDone').onclick=closeCats;
 $('#catPanel').addEventListener('click',e=>{if(e.target.id==='catPanel')closeCats()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#catPanel').hidden&&!catEditing)closeCats()});
