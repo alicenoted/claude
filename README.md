@@ -8,6 +8,7 @@
 | `/photo` | 二手商品照片整理 → 上架資料（下方說明） | `app/(embed)/embed/photo/page.tsx` |
 | `/todo` | 我的 Todo（收件匣 + 主清單） | `app/(embed)/embed/todo/page.tsx` |
 | `/todo-classic` | 我的待辦（舊版 PWA） | `public/apps/todo-classic/`，見 [docs/todo-classic.md](docs/todo-classic.md) |
+| `/priority` | 專案優先順序（兩欄排序，需設定 KV 才能跨裝置同步） | `public/apps/priority/`，見 [docs/priority.md](docs/priority.md) |
 | `/exit-checklist` | 離職 Checklist（需設定 KV） | `public/apps/exit-checklist/`，見 [docs/exit-checklist.md](docs/exit-checklist.md) |
 | ↗ | 塔羅（外部網站，直接開新分頁） | https://alicenoted.github.io/tarot-app-advance/ |
 | — | LINE Bot（傳照片給 Bot 辨識） | `app/api/line/webhook/route.ts`，見 [docs/line-bot.md](docs/line-bot.md) |
