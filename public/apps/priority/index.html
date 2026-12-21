@@ -45,7 +45,7 @@ header .tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
 .count{font-family:var(--font-sans);font-size:13px;font-weight:500;color:var(--ink-muted)}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2);min-height:56px}
 .empty{color:var(--ink-muted);font-size:15px;padding:14px 4px}
-.card{background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-card);display:grid;grid-template-columns:44px 34px 1fr auto;align-items:center;min-height:56px}
+.card{background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-card);display:grid;grid-template-columns:44px 34px 1fr auto 44px;align-items:center;min-height:56px}
 .num{font-weight:700;font-size:14px;width:28px;height:28px;border-radius:var(--radius-pill);background:var(--surface-sunken);color:var(--ink-soft);display:grid;place-items:center;font-variant-numeric:tabular-nums}
 .card.top .num{background:var(--brass);color:var(--on-brass)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -58,6 +58,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-
 .ib{width:40px;height:48px;display:grid;place-items:center;color:var(--ink-muted)}
 .ib:hover{color:var(--ink)}
 .ib:disabled{opacity:.25;cursor:default}
+.chk{width:44px;height:48px;display:grid;place-items:center}
+.ring{width:24px;height:24px;box-sizing:border-box;border-radius:var(--radius-pill);border:1.5px solid var(--forest);display:grid;place-items:center;color:var(--on-forest)}
+.ring svg{visibility:hidden}
+.chk:hover .ring{background:var(--surface-sunken)}
+.card.done{box-shadow:none}
+.card.done .ring{background:var(--forest)}
+.card.done .ring svg{visibility:visible}
+.card.done .title{color:var(--ink-muted);font-weight:500;text-decoration:line-through}
 .extra{display:none;grid-column:1/-1;gap:8px;padding:0 10px 12px 44px;flex-wrap:wrap}
 .card.open .extra{display:flex}
 .extra button{background:var(--surface-sunken);color:var(--forest);border-radius:var(--radius-sm);padding:8px 14px;min-height:44px;font-size:15px;font-weight:500}
@@ -72,6 +80,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-
 #toast[hidden]{display:none}
 #toast button{color:var(--paper);font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:40px;padding:0 10px}
 body.drag-on{user-select:none;-webkit-user-select:none}
+@media (max-width:480px){main{padding-left:12px;padding-right:12px}.col{padding:14px 10px 10px}.grip{width:36px}.card{grid-template-columns:36px 30px 1fr auto 44px}.ib{width:36px}.extra{padding-left:36px}}
 @media (prefers-reduced-motion:no-preference){.card{transition:background-color .15s,box-shadow .15s}}
 </style>
 </head>
@@ -103,10 +112,12 @@ const ICON={
   grip:'<svg width="14" height="22" viewBox="0 0 14 22" fill="currentColor"><circle cx="3" cy="3" r="2"/><circle cx="11" cy="3" r="2"/><circle cx="3" cy="11" r="2"/><circle cx="11" cy="11" r="2"/><circle cx="3" cy="19" r="2"/><circle cx="11" cy="19" r="2"/></svg>',
   up:'<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l5-5 5 5"/></svg>',
   down:'<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7l5 5 5-5"/></svg>',
+  check:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>',
   more:'<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="9" r="1.8"/><circle cx="9" cy="9" r="1.8"/><circle cx="15" cy="9" r="1.8"/></svg>'
 };
 
-/* state: cats = [{id,name}]（陣列順序就是類別順序）, items = [{id,title,cat,rank}] */
+/* state: cats = [{id,name}]（陣列順序就是類別順序）, items = [{id,title,cat,rank,done?,doneAt?}]
+   done 的專案不參與排名：排在該欄最下面，最近完成的在前。 */
 let cats=DEFAULT_CATS.map(c=>({...c})),items=[],rev=0,loaded=false,editing=null,drag=null,openId=null;
 let mode='cloud'; // cloud | local（雲端未設定時只存在這台裝置）
 let dirty=false,saving=false,saveT=0;
@@ -116,7 +127,9 @@ function setStatus(t,warn){statusEl.textContent=t;statusEl.classList.toggle('war
 function now(){return new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ib(label,svg,fn){const b=el('button','ib');b.type='button';b.setAttribute('aria-label',label);b.title=label;b.innerHTML=svg;b.onclick=fn;return b}
-function list(cat){return items.filter(p=>p.cat===cat).sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:1))}
+function list(cat){return items.filter(p=>p.cat===cat&&!p.done).sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:1))}
+function doneList(cat){return items.filter(p=>p.cat===cat&&p.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)||(a.id<b.id?-1:1))}
+function inCat(cat){return items.filter(p=>p.cat===cat).length}
 function catName(id){const c=cats.find(c=>c.id===id);return c?c.name:''}
 function find(id){return items.find(x=>x.id===id)}
 function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
@@ -125,7 +138,7 @@ function adopt(raw){
   cats=cs.length?cs:DEFAULT_CATS.map(c=>({...c}));
   const ids=new Set(cats.map(c=>c.id));
   const arr=raw&&Array.isArray(raw.items)?raw.items:[];
-  items=arr.filter(x=>x&&x.id).map(x=>({id:String(x.id),title:String(x.title??'（未命名）'),cat:ids.has(String(x.cat))?String(x.cat):cats[0].id,rank:Number(x.rank)||0}));
+  items=arr.filter(x=>x&&x.id).map(x=>{const it={id:String(x.id),title:String(x.title??'（未命名）'),cat:ids.has(String(x.cat))?String(x.cat):cats[0].id,rank:Number(x.rank)||0};if(x.done){it.done=true;it.doneAt=Number(x.doneAt)||0}return it});
 }
 function snapshot(){return {cats,items}}
 function cache(){ls(CACHE_KEY,JSON.stringify({cats,items,rev}))}
@@ -191,35 +204,42 @@ function render(){
   renderCols();
   for(const c of cats){
     const col=document.querySelector('.col[data-cat="'+CSS.escape(c.id)+'"]'),ol=col.querySelector('.list'),arr=list(c.id);
-    col.querySelector('.count').textContent=arr.length?arr.length+' 項':'';
-    ol.replaceChildren(...arr.map((p,i)=>card(p,i,arr.length)));
-    if(!arr.length)ol.append(el('li','empty',loaded?'還沒有專案，從下面新增。':'載入中…'));
+    const dn=doneList(c.id);
+    col.querySelector('.count').textContent=[arr.length?arr.length+' 項':'',dn.length?'完成 '+dn.length:''].filter(Boolean).join(' · ');
+    ol.replaceChildren(...arr.map((p,i)=>card(p,i,arr.length)),...dn.map(p=>card(p,-1,0)));
+    if(!arr.length&&!dn.length)ol.append(el('li','empty',loaded?'還沒有專案，從下面新增。':'載入中…'));
   }
   if(!$('#catPanel').hidden)renderCatPanel();
 }
 
 function card(p,i,n){
-  const li=el('li','card'+(i===0?' top':'')+(openId===p.id?' open':''));
+  const done=!!p.done;
+  const li=el('li','card'+(i===0?' top':'')+(done?' done':'')+(openId===p.id?' open':''));
   li.dataset.id=p.id;
-  const grip=el('button','grip');grip.type='button';grip.setAttribute('aria-label','拖曳以排序');grip.innerHTML=ICON.grip;
-  grip.addEventListener('pointerdown',e=>startDrag(e,p,li));
+  let grip;
+  if(done)grip=el('span');
+  else{grip=el('button','grip');grip.type='button';grip.setAttribute('aria-label','拖曳以排序');grip.innerHTML=ICON.grip;
+  grip.addEventListener('pointerdown',e=>startDrag(e,p,li))}
   const t=el('button','title',p.title);t.type='button';t.title='點一下改名';t.onclick=()=>startEdit(p,t);
   const acts=el('div','acts');
   const up=ib('上移',ICON.up,()=>place(p,p.cat,i-1));up.disabled=i===0;
   const dn=ib('下移',ICON.down,()=>place(p,p.cat,i+1));dn.disabled=i===n-1;
   const more=ib('更多動作',ICON.more,()=>{openId=openId===p.id?null:p.id;render()});
   more.setAttribute('aria-expanded',openId===p.id);
-  acts.append(up,dn,more);
+  if(done)acts.append(more);else acts.append(up,dn,more);
+  const chk=el('button','chk');chk.type='button';chk.setAttribute('role','checkbox');chk.setAttribute('aria-checked',String(done));
+  chk.setAttribute('aria-label',(done?'取消完成：':'標記完成：')+p.title);chk.title=done?'取消完成':'標記完成';
+  chk.innerHTML='<span class="ring">'+ICON.check+'</span>';chk.onclick=()=>toggleDone(p);
   const ex=el('div','extra');
   for(const c of cats){
     if(c.id===p.cat)continue;
     const mv=el('button','','移到「'+c.name+'」');mv.type='button';
-    mv.onclick=()=>{openId=null;place(p,c.id,list(c.id).length)};
+    mv.onclick=()=>{openId=null;if(p.done){const cur=find(p.id);if(cur){cur.cat=c.id;changed()}}else place(p,c.id,list(c.id).length)};
     ex.append(mv);
   }
   const del=el('button','del','刪除');del.type='button';del.onclick=()=>remove(p);
   ex.append(del);
-  li.append(grip,el('span','num',String(i+1)),t,acts,ex);
+  li.append(grip,done?el('span'):el('span','num',String(i+1)),t,acts,chk,ex);
   return li;
 }
 
@@ -239,6 +259,13 @@ function place(p,cat,idx){
   cur.cat=cat;
   if(prev&&next&&next.rank-prev.rank<1e-6){arr.splice(idx,0,cur);arr.forEach((x,k)=>x.rank=(k+1)*1024)}
   else cur.rank=!prev&&!next?1024:!prev?next.rank-1024:!next?prev.rank+1024:(prev.rank+next.rank)/2;
+  changed();
+}
+function toggleDone(p){
+  const cur=find(p.id);if(!cur)return;
+  openId=null;
+  if(cur.done){delete cur.done;delete cur.doneAt;const arr=list(cur.cat);cur.rank=arr.length?arr[arr.length-1].rank+1024:1024}
+  else{cur.done=true;cur.doneAt=Date.now()}
   changed();
 }
 function startEdit(p,t){
@@ -377,7 +404,7 @@ function renderCatPanel(){
     inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}else if(e.key==='Escape'){inp.value=c.name;inp.blur()}};
     const up=ib('往前移',ICON.up,()=>moveCat(i,-1));up.disabled=i===0;
     const dn=ib('往後移',ICON.down,()=>moveCat(i,1));dn.disabled=i===cats.length-1;
-    const n=list(c.id).length;
+    const n=inCat(c.id);
     const del=el('button','del','刪除');del.type='button';
     del.disabled=n>0||cats.length<=1;
     del.title=n>0?'還有專案，先移到其他類別才能刪除':cats.length<=1?'至少要留一個類別':'刪除這個類別';
