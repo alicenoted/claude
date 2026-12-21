@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>專案優先順序</title>
-<meta name="claude:search" content="兩欄式的專案優先順序清單：「長期耗能」與「短期可快速執行」。每個專案有排名編號，可以拖曳或用上下按鈕調整順序、在兩類之間移動，也能新增、改名和刪除。資料存在雲端，在電腦和手機上開都會即時同步。類似看板或待辦排序工具。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -16,7 +15,17 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grote
 header{max-width:1240px;margin:0 auto;padding:28px 20px 12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px}
 h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
 #status{margin:0;color:var(--mute);font-size:14px}
-#status.warn{color:var(--danger)}
+#status.warn,.warn{color:var(--danger)}
+#login{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:20px;z-index:30}
+#login[hidden]{display:none}
+#login form{max-width:360px;width:100%;display:grid;gap:10px}
+#login h2{display:block;font-size:24px;margin:0}
+#login p{margin:0;color:var(--mute);font-size:14px}
+#login p.warn{color:var(--danger);min-height:1.4em}
+#login input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+#login button{background:var(--ink);color:var(--bg);min-height:44px;font-weight:700}
+.foot{max-width:1240px;margin:-72px auto 0;padding:0 20px 40px;display:flex;gap:16px;flex-wrap:wrap}
+.foot button{color:var(--mute);font-size:14px;text-decoration:underline;min-height:44px}
 main{max-width:1240px;margin:0 auto;padding:8px 20px 96px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
 .col{background:var(--plane);padding:18px 16px 16px}
 h2{font-size:20px;margin:0 0 12px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -69,9 +78,21 @@ body.drag-on{user-select:none;-webkit-user-select:none}
     <form class="add" data-cat="short"><input id="add-short" placeholder="新增短期專案…" autocomplete="off" aria-label="新增短期可快速執行專案"><button>新增</button></form>
   </section>
 </main>
+<div class="foot"><button type="button" id="refreshBtn">重新同步</button><button type="button" id="lockBtn">切換密語</button></div>
 <div id="toast" hidden role="status"><span></span><button type="button">復原</button></div>
+<div id="login" hidden>
+  <form id="loginForm">
+    <h2>輸入通關密語</h2>
+    <p>跟「離職 Checklist」同一組密語（Vercel 環境變數 APP_PASSPHRASE）。輸入一次後這台裝置會記住。</p>
+    <input id="loginInput" type="password" autocomplete="current-password" aria-label="通關密語">
+    <p id="loginErr" class="warn"></p>
+    <button>進入</button>
+  </form>
+</div>
 <script>
 {
+const API='/api/priority/state';
+const PASS_KEY='priority-pass',SHARED_PASS_KEY='exit-checklist-pass',CACHE_KEY='priority-cache-v1';
 const CATS={long:'長期耗能',short:'短期可快速執行'};
 const $=s=>document.querySelector(s);
 const statusEl=$('#status');
@@ -81,14 +102,25 @@ const ICON={
   down:'<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7l5 5 5-5"/></svg>',
   more:'<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="9" r="1.8"/><circle cx="9" cy="9" r="1.8"/><circle cx="15" cy="9" r="1.8"/></svg>'
 };
-let db=null,items=new Map(),loaded=false,timer=0,editing=null,drag=null,openId=null;
-const queues=new Map();
 
+/* state: items = [{id,title,cat,rank}] */
+let items=[],rev=0,loaded=false,editing=null,drag=null,openId=null;
+let pass='',mode='cloud'; // cloud | local（雲端未設定時只存在這台裝置）
+let dirty=false,saving=false,saveT=0;
+
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
 function setStatus(t,warn){statusEl.textContent=t;statusEl.classList.toggle('warn',!!warn)}
+function now(){return new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ib(label,svg,fn){const b=el('button','ib');b.type='button';b.setAttribute('aria-label',label);b.title=label;b.innerHTML=svg;b.onclick=fn;return b}
-function list(cat){return [...items.values()].filter(p=>p.cat===cat).sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:1))}
+function list(cat){return items.filter(p=>p.cat===cat).sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:1))}
 function other(cat){return cat==='long'?'short':'long'}
+function find(id){return items.find(x=>x.id===id)}
+function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function clean(raw){
+  const arr=raw&&Array.isArray(raw.items)?raw.items:[];
+  return arr.filter(x=>x&&x.id).map(x=>({id:String(x.id),title:String(x.title??'（未命名）'),cat:x.cat==='short'?'short':'long',rank:Number(x.rank)||0}));
+}
 
 function render(){
   if(editing||drag)return;
@@ -105,7 +137,7 @@ function card(p,i,n){
   li.dataset.id=p.id;
   const grip=el('button','grip');grip.type='button';grip.setAttribute('aria-label','拖曳以排序');grip.innerHTML=ICON.grip;
   grip.addEventListener('pointerdown',e=>startDrag(e,p,li));
-  const t=el('button','title',p.title);t.type='button';t.title='點一下改名';t.onclick=()=>startEdit(p,li,t);
+  const t=el('button','title',p.title);t.type='button';t.title='點一下改名';t.onclick=()=>startEdit(p,t);
   const acts=el('div','acts');
   const up=ib('上移',ICON.up,()=>place(p,p.cat,i-1));up.disabled=i===0;
   const dn=ib('下移',ICON.down,()=>place(p,p.cat,i+1));dn.disabled=i===n-1;
@@ -113,7 +145,7 @@ function card(p,i,n){
   more.setAttribute('aria-expanded',openId===p.id);
   acts.append(up,dn,more);
   const ex=el('div','extra');
-  const mv=el('button','', '移到「'+CATS[other(p.cat)]+'」');mv.type='button';
+  const mv=el('button','','移到「'+CATS[other(p.cat)]+'」');mv.type='button';
   mv.onclick=()=>{openId=null;const o=other(p.cat);place(p,o,list(o).length)};
   const del=el('button','del','刪除');del.type='button';del.onclick=()=>remove(p);
   ex.append(mv,del);
@@ -121,65 +153,61 @@ function card(p,i,n){
   return li;
 }
 
-function write(id,fn){
-  const q=(queues.get(id)||Promise.resolve()).then(fn).catch(e=>setStatus('儲存失敗（'+(e&&e.code||'錯誤')+'），請稍後再試。',true));
-  queues.set(id,q);return q;
+/* ---- changes ---- */
+function changed(){
+  ls(CACHE_KEY,JSON.stringify({items,rev}));
+  render();
+  if(mode!=='cloud')return;
+  dirty=true;setStatus('儲存中…');
+  clearTimeout(saveT);saveT=setTimeout(save,400);
 }
-function patch(id,data){
-  const cur=items.get(id);if(!cur)return;
-  items.set(id,{...cur,...data});render();
-  write(id,()=>db.doc('projects/'+id).update({...data,updated:Date.now()}));
-}
-
 function place(p,cat,idx){
   const arr=list(cat).filter(x=>x.id!==p.id);
   idx=Math.max(0,Math.min(idx,arr.length));
-  const prev=arr[idx-1],next=arr[idx];
-  if(prev&&next&&next.rank-prev.rank<1e-6){
-    arr.splice(idx,0,p);
-    arr.forEach((x,k)=>{const r=(k+1)*1024;if(x.rank!==r||x.cat!==cat)patch(x.id,{cat,rank:r})});
-    return;
-  }
-  const rank=!prev&&!next?1024:!prev?next.rank-1024:!next?prev.rank+1024:(prev.rank+next.rank)/2;
   if(p.cat===cat&&list(cat).findIndex(x=>x.id===p.id)===idx){render();return}
-  patch(p.id,{cat,rank});
+  const prev=arr[idx-1],next=arr[idx],cur=find(p.id);if(!cur)return;
+  cur.cat=cat;
+  if(prev&&next&&next.rank-prev.rank<1e-6){arr.splice(idx,0,cur);arr.forEach((x,k)=>x.rank=(k+1)*1024)}
+  else cur.rank=!prev&&!next?1024:!prev?next.rank-1024:!next?prev.rank+1024:(prev.rank+next.rank)/2;
+  changed();
 }
-
-function startEdit(p,li,t){
-  if(!db)return;
+function startEdit(p,t){
   editing=p.id;
   const inp=el('input','edit');inp.value=p.title;inp.setAttribute('aria-label','專案名稱');
   t.replaceWith(inp);inp.focus();inp.select();
   let done=false;
-  const finish=save=>{
+  const finish=ok=>{
     if(done)return;done=true;editing=null;
-    const v=inp.value.trim();
-    if(save&&v&&v!==p.title)patch(p.id,{title:v});else render();
+    const v=inp.value.trim(),cur=find(p.id);
+    if(ok&&v&&cur&&v!==cur.title){cur.title=v;changed()}else render();
   };
   inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();finish(true)}else if(e.key==='Escape')finish(false)};
   inp.onblur=()=>finish(true);
 }
-
 function remove(p){
-  const data=items.get(p.id);if(!data)return;
-  openId=null;items.delete(p.id);render();
-  write(p.id,()=>db.doc('projects/'+p.id).delete());
-  toast('已刪除「'+data.title+'」',()=>{
-    items.set(p.id,data);render();
-    write(p.id,()=>db.doc('projects/'+p.id).set({title:data.title,cat:data.cat,rank:data.rank,created:data.created||Date.now(),updated:Date.now()}));
-  });
+  const cur=find(p.id);if(!cur)return;
+  const copy={...cur};
+  openId=null;items=items.filter(x=>x.id!==p.id);changed();
+  toast('已刪除「'+copy.title+'」',()=>{if(!find(copy.id)){items.push(copy);changed()}});
 }
-
 let toastT=0;
 function toast(msg,undo){
   const T=$('#toast');T.querySelector('span').textContent=msg;T.hidden=false;
   T.querySelector('button').onclick=()=>{T.hidden=true;clearTimeout(toastT);undo()};
   clearTimeout(toastT);toastT=setTimeout(()=>{T.hidden=true},7000);
 }
+document.querySelectorAll('.add').forEach(f=>f.addEventListener('submit',e=>{
+  e.preventDefault();
+  const inp=f.querySelector('input'),title=inp.value.trim();
+  if(!title)return;
+  const cat=f.dataset.cat,arr=list(cat);
+  items.push({id:newId(),title,cat,rank:arr.length?arr[arr.length-1].rank+1024:1024});
+  inp.value='';changed();
+}));
 
-/* drag */
+/* ---- drag ---- */
 function startDrag(e,p,li){
-  if(!db||(e.pointerType==='mouse'&&e.button!==0))return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
   e.preventDefault();
   const r=li.getBoundingClientRect();
   const ph=el('li','ph');ph.style.height=r.height+'px';
@@ -197,15 +225,11 @@ function onMove(e){
   if(!drag)return;
   drag.x=e.clientX;drag.y=e.clientY;
   drag.li.style.left=(e.clientX-drag.dx)+'px';drag.li.style.top=(e.clientY-drag.dy)+'px';
-  locate();
-}
-function locate(){
   const hit=document.elementFromPoint(drag.x,drag.y);
   const col=hit&&hit.closest('.col');if(!col)return;
   const ol=col.querySelector('.list');
   ol.querySelectorAll('.empty').forEach(x=>x.remove());
-  const cards=[...ol.querySelectorAll('.card')];
-  const before=cards.find(c=>{const b=c.getBoundingClientRect();return drag.y<b.top+b.height/2});
+  const before=[...ol.querySelectorAll('.card')].find(c=>{const b=c.getBoundingClientRect();return drag.y<b.top+b.height/2});
   if(before){if(before.previousElementSibling!==drag.ph)ol.insertBefore(drag.ph,before)}
   else if(ol.lastElementChild!==drag.ph)ol.append(drag.ph);
 }
@@ -225,54 +249,93 @@ function cleanup(){
 }
 function endDrag(){
   if(!drag)return;
-  const {p,ph}=drag;
-  const col=ph.closest('.col');
-  const cat=col?col.dataset.cat:p.cat;
+  const {p,ph}=drag,col=ph.closest('.col'),cat=col?col.dataset.cat:p.cat;
   let idx=0;for(let n=ph.previousElementSibling;n;n=n.previousElementSibling)if(n.classList.contains('card'))idx++;
   ph.remove();cleanup();drag=null;
   place(p,cat,idx);
 }
 function cancelDrag(){if(!drag)return;drag.ph.remove();cleanup();drag=null;render()}
 
-/* add */
-document.querySelectorAll('.add').forEach(f=>f.addEventListener('submit',e=>{
-  e.preventDefault();
-  const inp=f.querySelector('input'),title=inp.value.trim();
-  if(!title)return;
-  if(!db){setStatus('還沒連上資料，無法新增。',true);return}
-  const cat=f.dataset.cat,arr=list(cat);
-  const ref=db.collection('projects').doc();
-  const data={title,cat,rank:arr.length?arr[arr.length-1].rank+1024:1024,created:Date.now(),updated:Date.now()};
-  items.set(ref.id,{id:ref.id,...data});
-  inp.value='';render();
-  write(ref.id,()=>ref.set(data));
-}));
-
-function onSnap(snap){
-  const m=new Map();
-  for(const d of snap.docs){
-    const x=d.data()||{};
-    m.set(d.id,{id:d.id,title:String(x.title??'（未命名）'),cat:x.cat==='short'?'short':'long',rank:Number(x.rank)||0,created:x.created});
-  }
-  items=m;
-  if(!snap.metadata.fromCache){loaded=true;clearTimeout(timer);setStatus('已同步，在任何裝置開啟都會看到同一份。')}
-  render();
+/* ---- cloud sync ---- */
+async function api(method,body){
+  const resp=await fetch(API,{method,cache:'no-store',headers:{'Content-Type':'application/json','x-passphrase':pass},body:body&&JSON.stringify(body)});
+  let data=null;try{data=await resp.json()}catch(e){}
+  return {status:resp.status,data:data||{}};
 }
+async function save(){
+  if(saving){saveT=setTimeout(save,300);return}
+  saving=true;dirty=false;
+  try{
+    const r=await api('POST',{state:{items},baseRev:rev});
+    if(r.status===200){rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));if(!dirty)setStatus('已同步 '+now())}
+    else if(r.status===409){
+      items=clean(r.data.state);rev=r.data.rev;dirty=false;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
+      setStatus('其他裝置剛改過，已換成最新內容；剛才那一步請再做一次。',true);
+    }
+    else if(r.status===401){dirty=true;showLogin('密語已變更，請重新輸入。')}
+    else{dirty=true;setStatus('儲存失敗，稍後會再試。',true);saveT=setTimeout(save,5000)}
+  }catch(e){dirty=true;setStatus('連不上網路，恢復後會自動儲存。',true);saveT=setTimeout(save,5000)}
+  finally{saving=false}
+}
+async function pull(){
+  if(mode!=='cloud'||!pass||dirty||saving||editing||drag)return;
+  try{
+    const r=await api('GET');
+    if(r.status===200){
+      if(r.data.rev!==rev&&!dirty&&!saving){items=clean(r.data.state);rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));render()}
+      if(!dirty)setStatus('已同步 '+now());
+    }else if(r.status===401)showLogin('密語已變更，請重新輸入。');
+  }catch(e){}
+}
+function showLogin(msg){
+  $('#login').hidden=false;$('#loginErr').textContent=msg||'';
+  const i=$('#loginInput');i.value='';setTimeout(()=>i.focus(),0);
+}
+async function connect(p,fromSaved){
+  pass=p;
+  let r;
+  try{r=await api('GET')}catch(e){setStatus('連不上網路，先顯示這台裝置上次的內容。',true);loaded=true;render();return true}
+  if(r.status===200){
+    ls(PASS_KEY,p);$('#login').hidden=true;
+    items=clean(r.data.state);rev=r.data.rev;loaded=true;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
+    setStatus('已同步 '+now());return true;
+  }
+  if(r.status===401){pass='';if(fromSaved)ls(PASS_KEY,null);return false}
+  if(r.data.error==='storage_not_configured'||r.data.error==='passphrase_not_configured'){
+    mode='local';loaded=true;$('#login').hidden=true;render();
+    setStatus('雲端資料庫還沒設定，目前只存在這台裝置（設定方式見 docs/priority.md）。',true);return true;
+  }
+  setStatus('伺服器暫時有問題，先顯示這台裝置上次的內容。',true);loaded=true;render();return true;
+}
+$('#loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const v=$('#loginInput').value;if(!v)return;
+  const b=$('#loginForm button');b.disabled=true;b.textContent='驗證中…';
+  const ok=await connect(v,false);
+  b.disabled=false;b.textContent='進入';
+  if(!ok)showLogin('密語不對，請再試一次。');
+});
+$('#lockBtn').onclick=()=>{ls(PASS_KEY,null);pass='';showLogin('')};
+$('#refreshBtn').onclick=()=>{if(dirty){clearTimeout(saveT);save()}else{setStatus('同步中…');pull()}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
+addEventListener('focus',pull);
+setInterval(()=>{if(document.visibilityState==='visible')pull()},20000);
+addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}});
 
-/* keep unsent drafts across reloads */
-const hot=window.claude&&window.claude.hot;
-if(hot&&hot.snapshot)hot.snapshot(()=>({a:$('#add-long').value,b:$('#add-short').value}));
-const boot=d=>{if(d){$('#add-long').value=d.a||'';$('#add-short').value=d.b||''}};
-if(hot&&hot.ready)hot.ready(boot);else boot(hot&&hot.data);
-
-render();
-const use=window.claude&&window.claude.use;
-(use?Promise.resolve(use('db')):Promise.resolve(null)).then(d=>{
-  db=d;
-  if(!db){setStatus('需要登入 claude.ai 才能讀取和同步專案。',true);loaded=true;render();return}
-  timer=setTimeout(()=>setStatus('暫時連不上資料，顯示的可能不是最新內容。',true),10000);
-  db.collection('projects').onSnapshot(onSnap,e=>{clearTimeout(timer);setStatus('同步中斷（'+e.code+'），請重新開啟頁面。',true)});
-},()=>setStatus('無法載入資料功能。',true));
+(async()=>{
+  try{const c=JSON.parse(ls(CACHE_KEY)||'null');if(c){items=clean(c);rev=Number(c.rev)||0}}catch(e){}
+  render();
+  const saved=ls(PASS_KEY),shared=ls(SHARED_PASS_KEY);
+  if(saved&&await connect(saved,true))return;
+  if(shared&&shared!==saved&&await connect(shared,false))return;
+  pass='';
+  // 先問伺服器有沒有設定雲端；沒設定就直接用本機模式，不跳密語框
+  try{
+    const r=await api('GET');
+    if(r.data.error==='storage_not_configured'||r.data.error==='passphrase_not_configured'){await connect('',false);return}
+  }catch(e){}
+  showLogin('');
+})();
 }
 </script>
 </body>

@@ -46,6 +46,15 @@ export const PROJECTS: Project[] = [
     status: "ready",
   },
   {
+    slug: "priority",
+    emoji: "📌",
+    title: "專案優先順序",
+    description: "「長期耗能」與「短期可快速執行」兩欄排序，拖曳調整、跨裝置同步",
+    embedSrc: "/apps/priority/index.html",
+    status: "needs-setup",
+    note: "跨裝置同步需在 Vercel 連接 KV 並設定 APP_PASSPHRASE（與離職 Checklist 共用）；未設定時只存在本機",
+  },
+  {
     slug: "exit-checklist",
     emoji: "🧳",
     title: "離職 Checklist",
