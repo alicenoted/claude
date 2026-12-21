@@ -20,7 +20,30 @@ h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0;font-weight:700;lett
 .foot button{color:var(--mute);font-size:14px;text-decoration:underline;min-height:44px}
 main{max-width:1240px;margin:0 auto;padding:8px 20px 96px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
 .col{background:var(--plane);padding:18px 16px 16px}
-h2{font-size:20px;margin:0 0 12px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2{font-size:20px;margin:0 0 12px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px;overflow-wrap:anywhere}
+header .tools{margin-left:auto;display:flex;gap:8px}
+.tbtn{border:1px solid var(--ink);padding:0 14px;min-height:44px;font-size:15px;font-weight:500}
+.addcol{border:2px dashed var(--line);min-height:150px;display:grid;place-items:center;padding:16px}
+.addcol>button{width:100%;min-height:118px;font-size:18px;font-weight:700;color:var(--mute);display:grid;place-items:center;gap:4px}
+.addcol>button:hover{color:var(--ink)}
+.addcol>button b{font-size:40px;line-height:1;font-weight:400}
+.addcol form{width:100%;display:grid;gap:8px}
+.addcol input,.cat-row input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+.addcol .row{display:flex;gap:8px}
+.addcol .row button{flex:1;min-height:44px;border:1px solid var(--ink)}
+.addcol .row .go{background:var(--ink);color:var(--bg);font-weight:700}
+#catPanel{position:fixed;inset:0;background:rgb(0 0 0/.35);display:grid;place-items:center;padding:16px;z-index:30}
+#catPanel[hidden]{display:none}
+#catPanel .box{background:var(--bg);width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:20px}
+#catPanel h3{margin:0 0 4px;font-size:22px}
+#catPanel .hint{margin:0 0 14px;color:var(--mute);font-size:14px}
+#catPanel ol{gap:8px}
+.cat-row{display:grid;grid-template-columns:28px 1fr 40px 40px auto;align-items:center;gap:4px;background:var(--plane);padding:6px 8px}
+.cat-row .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.cat-row .del{color:var(--danger);font-size:14px;padding:0 8px;min-height:44px}
+.cat-row .del:disabled{color:var(--mute);opacity:.6;cursor:default}
+.cat-row .info{grid-column:2/-1;font-size:13px;color:var(--mute)}
+#catPanel .done{margin-top:16px;width:100%;min-height:44px;background:var(--ink);color:var(--bg);font-weight:700}
 .count{font-size:14px;font-weight:500;color:var(--mute)}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:8px;min-height:56px}
 .empty{color:var(--mute);font-size:15px;padding:14px 4px}
@@ -46,7 +69,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 .add{display:flex;gap:8px;margin-top:12px}
 .add input{flex:1;font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
 .add button{background:var(--ink);color:var(--bg);padding:0 18px;min-height:44px;font-weight:700}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);display:flex;align-items:center;gap:16px;padding:8px 8px 8px 16px;max-width:calc(100% - 32px);z-index:20}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);display:flex;align-items:center;gap:16px;padding:8px 8px 8px 16px;max-width:calc(100% - 32px);z-index:40}
 #toast[hidden]{display:none}
 #toast button{color:var(--hi);font-weight:700;min-height:40px;padding:0 10px}
 body.drag-on{user-select:none;-webkit-user-select:none}
@@ -57,26 +80,24 @@ body.drag-on{user-select:none;-webkit-user-select:none}
 <header>
   <h1>專案優先順序</h1>
   <p id="status">連線中…</p>
+  <div class="tools"><button type="button" class="tbtn" id="editCats">編輯類別</button></div>
 </header>
-<main id="board">
-  <section class="col" data-cat="long">
-    <h2>長期耗能 <span class="count"></span></h2>
-    <ol class="list"></ol>
-    <form class="add" data-cat="long"><input id="add-long" placeholder="新增長期專案…" autocomplete="off" aria-label="新增長期耗能專案"><button>新增</button></form>
-  </section>
-  <section class="col" data-cat="short">
-    <h2>短期可快速執行 <span class="count"></span></h2>
-    <ol class="list"></ol>
-    <form class="add" data-cat="short"><input id="add-short" placeholder="新增短期專案…" autocomplete="off" aria-label="新增短期可快速執行專案"><button>新增</button></form>
-  </section>
-</main>
+<main id="board"></main>
 <div class="foot"><button type="button" id="refreshBtn">重新同步</button></div>
+<div id="catPanel" hidden role="dialog" aria-modal="true" aria-labelledby="catTitle">
+  <div class="box">
+    <h3 id="catTitle">編輯類別</h3>
+    <p class="hint">用 ↑ ↓ 調整類別的先後順序，點名稱可以改名。類別裡還有專案時不能刪除。</p>
+    <ol id="catList"></ol>
+    <button type="button" class="done" id="catDone">完成</button>
+  </div>
+</div>
 <div id="toast" hidden role="status"><span></span><button type="button">復原</button></div>
 <script>
 {
 const API='/api/priority/state';
 const CACHE_KEY='priority-cache-v1';
-const CATS={long:'長期耗能',short:'短期可快速執行'};
+const DEFAULT_CATS=[{id:'long',name:'長期耗能'},{id:'short',name:'短期可快速執行'}];
 const $=s=>document.querySelector(s);
 const statusEl=$('#status');
 const ICON={
@@ -86,8 +107,8 @@ const ICON={
   more:'<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="9" r="1.8"/><circle cx="9" cy="9" r="1.8"/><circle cx="15" cy="9" r="1.8"/></svg>'
 };
 
-/* state: items = [{id,title,cat,rank}] */
-let items=[],rev=0,loaded=false,editing=null,drag=null,openId=null;
+/* state: cats = [{id,name}]（陣列順序就是類別順序）, items = [{id,title,cat,rank}] */
+let cats=DEFAULT_CATS.map(c=>({...c})),items=[],rev=0,loaded=false,editing=null,drag=null,openId=null;
 let mode='cloud'; // cloud | local（雲端未設定時只存在這台裝置）
 let dirty=false,saving=false,saveT=0;
 
@@ -97,22 +118,89 @@ function now(){return new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minu
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ib(label,svg,fn){const b=el('button','ib');b.type='button';b.setAttribute('aria-label',label);b.title=label;b.innerHTML=svg;b.onclick=fn;return b}
 function list(cat){return items.filter(p=>p.cat===cat).sort((a,b)=>a.rank-b.rank||(a.id<b.id?-1:1))}
-function other(cat){return cat==='long'?'short':'long'}
+function catName(id){const c=cats.find(c=>c.id===id);return c?c.name:''}
 function find(id){return items.find(x=>x.id===id)}
 function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function clean(raw){
+function adopt(raw){
+  const cs=raw&&Array.isArray(raw.cats)?raw.cats.filter(c=>c&&c.id).map(c=>({id:String(c.id),name:String(c.name??'（未命名）')})):[];
+  cats=cs.length?cs:DEFAULT_CATS.map(c=>({...c}));
+  const ids=new Set(cats.map(c=>c.id));
   const arr=raw&&Array.isArray(raw.items)?raw.items:[];
-  return arr.filter(x=>x&&x.id).map(x=>({id:String(x.id),title:String(x.title??'（未命名）'),cat:x.cat==='short'?'short':'long',rank:Number(x.rank)||0}));
+  items=arr.filter(x=>x&&x.id).map(x=>({id:String(x.id),title:String(x.title??'（未命名）'),cat:ids.has(String(x.cat))?String(x.cat):cats[0].id,rank:Number(x.rank)||0}));
 }
+function snapshot(){return {cats,items}}
+function cache(){ls(CACHE_KEY,JSON.stringify({cats,items,rev}))}
 
+let addingCat=false;
+function column(c){
+  const sec=el('section','col');sec.dataset.cat=c.id;
+  const h=el('h2');h.append(el('span','cname'),el('span','count'));
+  const ol=el('ol','list');
+  const f=el('form','add');f.dataset.cat=c.id;
+  const inp=el('input');inp.autocomplete='off';inp.id='add-'+c.id;
+  const b=el('button','','新增');
+  f.append(inp,b);
+  f.addEventListener('submit',e=>{
+    e.preventDefault();
+    const title=inp.value.trim();if(!title)return;
+    const arr=list(c.id);
+    items.push({id:newId(),title,cat:c.id,rank:arr.length?arr[arr.length-1].rank+1024:1024});
+    inp.value='';changed();
+  });
+  sec.append(h,ol,f);
+  return sec;
+}
+function addTile(){
+  const t=el('section','addcol');t.id='addCol';
+  if(!addingCat){
+    const b=el('button');b.type='button';b.setAttribute('aria-label','新增類別');
+    b.append(el('b','','+'),el('span','','新增類別'));
+    b.onclick=()=>{addingCat=true;renderCols();const i=$('#newCat');if(i)i.focus()};
+    t.append(b);
+  }else{
+    const f=el('form');
+    const inp=el('input');inp.id='newCat';inp.placeholder='類別名稱，例如：等別人回覆';inp.autocomplete='off';inp.setAttribute('aria-label','新類別名稱');
+    const row=el('div','row');
+    const cancel=el('button','','取消');cancel.type='button';cancel.onclick=()=>{addingCat=false;renderCols()};
+    const go=el('button','go','新增類別');
+    row.append(cancel,go);f.append(inp,row);
+    f.addEventListener('submit',e=>{
+      e.preventDefault();
+      const name=inp.value.trim();if(!name){inp.focus();return}
+      cats.push({id:newId(),name});addingCat=false;changed();
+    });
+    inp.addEventListener('keydown',e=>{if(e.key==='Escape'){addingCat=false;renderCols()}});
+    t.append(f);
+  }
+  return t;
+}
+/* 依 cats 建立／排列欄位；已存在的欄位保留（輸入框裡打到一半的字不會不見） */
+function renderCols(){
+  const board=$('#board');
+  const have=new Map([...board.querySelectorAll('.col')].map(x=>[x.dataset.cat,x]));
+  const want=cats.map(c=>{const sec=have.get(c.id)||column(c);have.delete(c.id);return sec});
+  have.forEach(x=>x.remove());
+  const oldTile=$('#addCol'),keepTile=oldTile&&addingCat&&oldTile.querySelector('form');
+  const tile=keepTile?oldTile:addTile();
+  if(oldTile&&!keepTile)oldTile.remove();
+  [...want,tile].forEach((node,i)=>{if(board.children[i]!==node)board.insertBefore(node,board.children[i]||null)});
+  cats.forEach(c=>{
+    const sec=board.querySelector('.col[data-cat="'+CSS.escape(c.id)+'"]');
+    sec.querySelector('.cname').textContent=c.name;
+    const inp=sec.querySelector('.add input');
+    inp.placeholder='新增到「'+c.name+'」…';inp.setAttribute('aria-label','新增專案到「'+c.name+'」');
+  });
+}
 function render(){
   if(editing||drag)return;
-  for(const cat in CATS){
-    const col=document.querySelector('.col[data-cat='+cat+']'),ol=col.querySelector('.list'),arr=list(cat);
+  renderCols();
+  for(const c of cats){
+    const col=document.querySelector('.col[data-cat="'+CSS.escape(c.id)+'"]'),ol=col.querySelector('.list'),arr=list(c.id);
     col.querySelector('.count').textContent=arr.length?arr.length+' 項':'';
     ol.replaceChildren(...arr.map((p,i)=>card(p,i,arr.length)));
     if(!arr.length)ol.append(el('li','empty',loaded?'還沒有專案，從下面新增。':'載入中…'));
   }
+  if(!$('#catPanel').hidden)renderCatPanel();
 }
 
 function card(p,i,n){
@@ -128,17 +216,21 @@ function card(p,i,n){
   more.setAttribute('aria-expanded',openId===p.id);
   acts.append(up,dn,more);
   const ex=el('div','extra');
-  const mv=el('button','','移到「'+CATS[other(p.cat)]+'」');mv.type='button';
-  mv.onclick=()=>{openId=null;const o=other(p.cat);place(p,o,list(o).length)};
+  for(const c of cats){
+    if(c.id===p.cat)continue;
+    const mv=el('button','','移到「'+c.name+'」');mv.type='button';
+    mv.onclick=()=>{openId=null;place(p,c.id,list(c.id).length)};
+    ex.append(mv);
+  }
   const del=el('button','del','刪除');del.type='button';del.onclick=()=>remove(p);
-  ex.append(mv,del);
+  ex.append(del);
   li.append(grip,el('span','num',String(i+1)),t,acts,ex);
   return li;
 }
 
 /* ---- changes ---- */
 function changed(){
-  ls(CACHE_KEY,JSON.stringify({items,rev}));
+  cache();
   render();
   if(mode!=='cloud')return;
   dirty=true;setStatus('儲存中…');
@@ -179,15 +271,6 @@ function toast(msg,undo){
   T.querySelector('button').onclick=()=>{T.hidden=true;clearTimeout(toastT);undo()};
   clearTimeout(toastT);toastT=setTimeout(()=>{T.hidden=true},7000);
 }
-document.querySelectorAll('.add').forEach(f=>f.addEventListener('submit',e=>{
-  e.preventDefault();
-  const inp=f.querySelector('input'),title=inp.value.trim();
-  if(!title)return;
-  const cat=f.dataset.cat,arr=list(cat);
-  items.push({id:newId(),title,cat,rank:arr.length?arr[arr.length-1].rank+1024:1024});
-  inp.value='';changed();
-}));
-
 /* ---- drag ---- */
 function startDrag(e,p,li){
   if(e.pointerType==='mouse'&&e.button!==0)return;
@@ -249,10 +332,10 @@ async function save(){
   if(saving){saveT=setTimeout(save,300);return}
   saving=true;dirty=false;
   try{
-    const r=await api('POST',{state:{items},baseRev:rev});
-    if(r.status===200){rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));if(!dirty)setStatus('已同步 '+now())}
+    const r=await api('POST',{state:snapshot(),baseRev:rev});
+    if(r.status===200){rev=r.data.rev;cache();if(!dirty)setStatus('已同步 '+now())}
     else if(r.status===409){
-      items=clean(r.data.state);rev=r.data.rev;dirty=false;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
+      adopt(r.data.state);rev=r.data.rev;dirty=false;cache();render();
       setStatus('其他裝置剛改過，已換成最新內容；剛才那一步請再做一次。',true);
     }
     else{dirty=true;setStatus('儲存失敗，稍後會再試。',true);saveT=setTimeout(save,5000)}
@@ -260,23 +343,23 @@ async function save(){
   finally{saving=false}
 }
 async function pull(){
-  if(mode!=='cloud'||!loaded||dirty||saving||editing||drag)return;
+  if(mode!=='cloud'||!loaded||dirty||saving||editing||drag||catEditing)return;
   try{
     const r=await api('GET');
     if(r.status===200){
-      if(r.data.rev!==rev&&!dirty&&!saving){items=clean(r.data.state);rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));render()}
+      if(r.data.rev!==rev&&!dirty&&!saving){adopt(r.data.state);rev=r.data.rev;cache();render()}
       if(!dirty)setStatus('已同步 '+now());
     }
   }catch(e){}
 }
 async function connect(){
-  const localOnly=rev===0&&items.length>0; // 雲端設定前存在這台裝置的內容
+  const localOnly=rev===0&&(items.length>0||cats.length!==2||cats.some((c,i)=>c.id!==DEFAULT_CATS[i].id||c.name!==DEFAULT_CATS[i].name)); // 雲端設定前存在這台裝置的內容
   let r;
   try{r=await api('GET')}catch(e){setStatus('連不上網路，先顯示這台裝置上次的內容。',true);loaded=true;render();return}
   loaded=true;
   if(r.status===200){
     if(r.data.rev===0&&localOnly){mode='cloud';changed();return} // 雲端還是空的：把本機內容搬上去
-    items=clean(r.data.state);rev=r.data.rev;ls(CACHE_KEY,JSON.stringify({items,rev}));render();
+    adopt(r.data.state);rev=r.data.rev;cache();render();
     setStatus('已同步 '+now());return;
   }
   if(r.data.error==='storage_not_configured'){
@@ -285,13 +368,47 @@ async function connect(){
   }
   setStatus('伺服器暫時有問題，先顯示這台裝置上次的內容。',true);render();
 }
+let catEditing=false;
+function moveCat(i,d){const j=i+d;if(j<0||j>=cats.length)return;[cats[i],cats[j]]=[cats[j],cats[i]];changed()}
+function renderCatPanel(){
+  const ol=$('#catList');
+  if(catEditing)return;
+  ol.replaceChildren(...cats.map((c,i)=>{
+    const li=el('li','cat-row');
+    const inp=el('input');inp.value=c.name;inp.setAttribute('aria-label','類別名稱');
+    inp.onfocus=()=>{catEditing=true};
+    const commit=()=>{catEditing=false;const v=inp.value.trim();if(v&&v!==c.name){c.name=v;changed()}else inp.value=c.name};
+    inp.onblur=commit;
+    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}else if(e.key==='Escape'){inp.value=c.name;inp.blur()}};
+    const up=ib('往前移',ICON.up,()=>moveCat(i,-1));up.disabled=i===0;
+    const dn=ib('往後移',ICON.down,()=>moveCat(i,1));dn.disabled=i===cats.length-1;
+    const n=list(c.id).length;
+    const del=el('button','del','刪除');del.type='button';
+    del.disabled=n>0||cats.length<=1;
+    del.title=n>0?'還有專案，先移到其他類別才能刪除':cats.length<=1?'至少要留一個類別':'刪除這個類別';
+    del.onclick=()=>{
+      const k=cats.findIndex(x=>x.id===c.id);if(k<0)return;
+      const removed=cats.splice(k,1)[0];changed();
+      toast('已刪除類別「'+removed.name+'」',()=>{if(!cats.some(x=>x.id===removed.id)){cats.splice(Math.min(k,cats.length),0,removed);changed()}});
+    };
+    li.append(el('span','n',String(i+1)),inp,up,dn,del);
+    if(n>0)li.append(el('span','info',n+' 個專案'));
+    return li;
+  }));
+}
+function openCats(){$('#catPanel').hidden=false;renderCatPanel();const f=$('#catList input');if(f)f.focus()}
+function closeCats(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();catEditing=false;$('#catPanel').hidden=true;$('#editCats').focus()}
+$('#editCats').onclick=openCats;
+$('#catDone').onclick=closeCats;
+$('#catPanel').addEventListener('click',e=>{if(e.target.id==='catPanel')closeCats()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#catPanel').hidden&&!catEditing)closeCats()});
 $('#refreshBtn').onclick=()=>{if(dirty){clearTimeout(saveT);save()}else{setStatus('同步中…');pull()}};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')pull()});
 addEventListener('focus',pull);
 setInterval(()=>{if(document.visibilityState==='visible')pull()},20000);
 addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}});
 
-try{const c=JSON.parse(ls(CACHE_KEY)||'null');if(c){items=clean(c);rev=Number(c.rev)||0}}catch(e){}
+try{const c=JSON.parse(ls(CACHE_KEY)||'null');if(c){adopt(c);rev=Number(c.rev)||0}}catch(e){}
 render();
 connect();
 }
