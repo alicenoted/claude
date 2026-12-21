@@ -1,0 +1,125 @@
+/* 溫潤手帳 design system — tokens.
+   Source of truth: the 溫潤手帳 Design System artifact (tokens.json). Keep values in sync with it.
+   Theme: follows the system setting; force one with <html data-theme="light|dark">.
+   Fonts: load Google Fonts Noto Serif TC (500;600) and Noto Sans TC (400;500;700). */
+:root {
+  color-scheme: light dark;
+  --paper: #f2eee6;
+  --surface: #fbf9f5;
+  --surface-sunken: #e8e2d6;
+  --field: #ffffff;
+  --line: #e4ded3;
+  --ink: #1f2a26;
+  --ink-soft: #4a504a;
+  --ink-muted: #636861;
+  --forest: #234a40;
+  --on-forest: #fbf9f5;
+  --brass: #c29455;
+  --sage: #8c9a82;
+  --lavender: #7b6c9e;
+  --clay: #b8612e;
+  --focus: var(--forest);
+  --cat-forest: #2f5d50;
+  --cat-clay: #b8612e;
+  --cat-lavender: #7b6c9e;
+  --cat-brass: #a87c3f;
+  --cat-sage: #6f8466;
+  --on-cat: #fbf9f5;
+  --tag-high-bg: #f6e6db;
+  --tag-high-ink: #8e4420;
+  --tag-mid-bg: #f4ebdb;
+  --tag-mid-ink: #7d5a24;
+  --tag-low-bg: #e7ece3;
+  --tag-low-ink: #46573f;
+  --tag-today-bg: #ece8f3;
+  --tag-today-ink: #56487a;
+  --shadow-card: 0 2px 12px rgba(70, 55, 30, 0.06);
+  --shadow-field: 0 1px 4px rgba(70, 55, 30, 0.06);
+  --shadow-raised: 0 4px 12px rgba(35, 74, 64, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #191c1a;
+    --surface: #232724;
+    --surface-sunken: #2e332f;
+    --field: #2a2e2b;
+    --line: #3a403b;
+    --ink: #eeeae2;
+    --ink-soft: #c9c6be;
+    --ink-muted: #9ea29b;
+    --forest: #7fb3a3;
+    --on-forest: #14201c;
+    --brass: #d2a76a;
+    --sage: #9aa88f;
+    --lavender: #9c8fc2;
+    --clay: #d07a47;
+    --focus: var(--forest);
+    --cat-forest: #4a7d6e;
+    --tag-high-bg: #3d2a20;
+    --tag-high-ink: #f0b08a;
+    --tag-mid-bg: #3a3122;
+    --tag-mid-ink: #e3c48e;
+    --tag-low-bg: #283328;
+    --tag-low-ink: #b5c7ab;
+    --tag-today-bg: #2d2938;
+    --tag-today-ink: #c7bce6;
+    --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.35);
+    --shadow-field: 0 1px 4px rgba(0, 0, 0, 0.3);
+    --shadow-raised: 0 4px 14px rgba(0, 0, 0, 0.45);
+  }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #191c1a;
+  --surface: #232724;
+  --surface-sunken: #2e332f;
+  --field: #2a2e2b;
+  --line: #3a403b;
+  --ink: #eeeae2;
+  --ink-soft: #c9c6be;
+  --ink-muted: #9ea29b;
+  --forest: #7fb3a3;
+  --on-forest: #14201c;
+  --brass: #d2a76a;
+  --sage: #9aa88f;
+  --lavender: #9c8fc2;
+  --clay: #d07a47;
+  --focus: var(--forest);
+  --cat-forest: #4a7d6e;
+  --tag-high-bg: #3d2a20;
+  --tag-high-ink: #f0b08a;
+  --tag-mid-bg: #3a3122;
+  --tag-mid-ink: #e3c48e;
+  --tag-low-bg: #283328;
+  --tag-low-ink: #b5c7ab;
+  --tag-today-bg: #2d2938;
+  --tag-today-ink: #c7bce6;
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --shadow-field: 0 1px 4px rgba(0, 0, 0, 0.3);
+  --shadow-raised: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --font-serif: "Noto Serif TC", "Songti TC", serif;
+  --font-sans: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+}
+.wr-display { font-family: var(--font-serif); font-size: 44px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+.wr-title { font-family: var(--font-serif); font-size: 32px; line-height: 1.25; font-weight: 600; }
+.wr-heading { font-family: var(--font-serif); font-size: 19px; line-height: 1.4; font-weight: 600; }
+.wr-card-title { font-family: var(--font-serif); font-size: 17px; line-height: 1.45; font-weight: 600; }
+.wr-body-lg { font-family: var(--font-sans); font-size: 16px; line-height: 1.7; font-weight: 400; }
+.wr-body { font-family: var(--font-sans); font-size: 15px; line-height: 1.8; font-weight: 400; }
+.wr-button { font-family: var(--font-sans); font-size: 15px; line-height: 1.2; font-weight: 700; }
+.wr-label { font-family: var(--font-sans); font-size: 13px; line-height: 1.5; font-weight: 500; }
+.wr-caption { font-family: var(--font-sans); font-size: 12px; line-height: 1.5; font-weight: 400; }
