@@ -39,6 +39,8 @@ import type {
   RecognizeResponseBody,
 } from "@/lib/types";
 import { ListingEditor } from "./components/ListingEditor";
+import { SyncPanel } from "./components/SyncPanel";
+import { syncKeyEnabled, useSync } from "./useSync";
 import { PhotoTile } from "./components/PhotoTile";
 import { ProductCard } from "./components/ProductCard";
 
@@ -157,7 +159,8 @@ export default function Home() {
   // 還原上次的進度。還原完成前就匯入的照片排在還原內容之後。
   useEffect(() => {
     let cancelled = false;
-    loadWorkspace().then((ws) => {
+    // 開啟同步時，還沒下載到這台的照片也要留在商品裡
+    loadWorkspace({ keepMissing: syncKeyEnabled() }).then((ws) => {
       if (cancelled) return;
       if (ws.photos.length > 0) {
         photosRef.current = [...ws.photos, ...photosRef.current];
@@ -181,6 +184,18 @@ export default function Home() {
     }, 400);
     return () => clearTimeout(t);
   }, [photos, products, checkedProducts, restored]);
+
+  // ---------- 跨裝置同步 ----------
+
+  const sync = useSync({
+    restored,
+    photos,
+    products,
+    photosRef,
+    productsRef,
+    setPhotos,
+    setProducts,
+  });
 
   const changeAutoGroup = useCallback((on: boolean) => {
     autoGroupRef.current = on;
@@ -256,7 +271,13 @@ export default function Home() {
         const photoIds = g.filter((id) => present.has(id) && !assigned.has(id));
         if (photoIds.length === 0) return;
         photoIds.forEach((id) => assigned.add(id));
-        added.push({ id: ids[i], photoIds, source: "ai", infoStatus: "idle" });
+        added.push({
+          id: ids[i],
+          photoIds,
+          source: "ai",
+          infoStatus: "idle",
+          createdAt: Date.now() + i,
+        });
       });
       return added.length > 0 ? [...prev, ...added] : prev;
     });
@@ -381,6 +402,8 @@ export default function Home() {
       }
       const existing = new Set(photosRef.current.map((p) => p.key));
       const next: Photo[] = [];
+      // 匯入時間：跨裝置同步後照片順序一致
+      const importedAt = Date.now();
       let dup = 0;
       for (const f of sortImported(files)) {
         const key = fileKey(f);
@@ -396,6 +419,7 @@ export default function Home() {
           name: f.file.name,
           folder: f.folder,
           previewUrl: URL.createObjectURL(f.file),
+          addedAt: importedAt + next.length,
         });
       }
       const folders = new Set(next.map((p) => p.folder).filter(Boolean)).size;
@@ -488,6 +512,14 @@ export default function Home() {
   }, []);
 
   const clearAll = useCallback(() => {
+    if (
+      syncKeyEnabled() &&
+      !window.confirm(
+        "已開啟跨裝置同步：全部清除會同時刪掉雲端和其他裝置上的照片與資料。\n只想清這台裝置的話，請先關閉同步。\n\n確定全部清除？"
+      )
+    ) {
+      return;
+    }
     photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     photosRef.current = [];
     setPhotos([]);
@@ -552,6 +584,7 @@ export default function Home() {
             photoIds: ids,
             source: "manual",
             infoStatus: "idle",
+            createdAt: Date.now(),
           });
         }
         return next;
@@ -849,8 +882,17 @@ export default function Home() {
           匯入照片 → 把同一件商品的多張照片分成一組（手動勾選或 AI 自動配對）→ AI 看照片填上架資料、標記每張照片 → 查行情定價、產生商品圖 → 複製文字、下載上架包。
         </p>
         <p className="mt-1 text-xs text-neutral-500">
-          照片、分組與上架資料會自動保存在這台裝置，重新整理或關掉再開都能接著做；按「全部清除」才會刪除。
+          照片、分組與上架資料會自動保存在這台裝置，重新整理或關掉再開都能接著做；按「全部清除」才會刪除。開啟跨裝置同步後，手機和電腦會看到同一份。
         </p>
+        <div className="mt-3">
+          <SyncPanel
+            enabled={sync.enabled}
+            status={sync.status}
+            onEnable={sync.enable}
+            onDisable={sync.disable}
+            onSyncNow={sync.syncNow}
+          />
+        </div>
       </header>
 
       {/* ---------- 1. 匯入 ---------- */}
