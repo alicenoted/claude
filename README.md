@@ -104,7 +104,30 @@
 ### 自動保存
 
 - 匯入的照片（縮到最長邊 1600px）、照片角色與說明、分組、上架資料、勾選狀態都存在瀏覽器的 IndexedDB（`lib/photo-store.ts`）。
-- 重新整理、關掉再開都能接著做；按「全部清除」才會刪除。資料只在這台裝置、這個瀏覽器。
+- 重新整理、關掉再開都能接著做；按「全部清除」才會刪除。資料只在這台裝置、這個瀏覽器——除非開啟下面的跨裝置同步。
+
+### ☁️ 跨裝置同步（手機 ↔ 電腦）
+
+頁面上方「☁️ 跨裝置同步」→「開啟同步」→ 輸入同步密語（伺服器環境變數 `SYNC_PASSPHRASE`）。每台裝置輸入一次，之後照片、照片角色與說明、分組、上架資料（含查價紀錄）都會自動同步。例如：手機拍照匯入 → 電腦打開就看得到，在電腦填上架資料 → 手機上架時直接複製。
+
+- **什麼時候同步**：打開頁面、改動後約 6 秒、切回分頁（最多每分鐘一次）、每 5 分鐘，或按「立即同步」。
+- **合併方式**：以「每張照片／每件商品」為單位，較晚修改的那筆為準；兩台裝置改的是不同商品就都保留。同一件商品在兩台裝置同時改，後同步的會蓋過先同步的。
+- **刪除也會同步**：刪照片、拆散商品、「全部清除」都會同時刪掉其他裝置與雲端的資料（開啟同步時「全部清除」會先跳確認）。只想清這台裝置，先按「關閉」同步再清除。
+- **不同步的**：勾選狀態、「填完順便查行情」等個人設定、進行中的 AI 狀態。
+- **照片**：上傳最長邊 1600px 的 JPEG，一張只傳一次；另一台還沒上傳完的照片，會顯示「等其他裝置上傳完再下載」。
+- 密語換了，各裝置會被要求重新輸入。
+
+#### 設定（一次）
+
+1. Vercel 專案 → **Storage** → **Create** → **Blob**，存取權選 **Private**，連到這個專案（會自動加上 `BLOB_READ_WRITE_TOKEN`）。
+2. 專案 → **Settings → Environment Variables** 新增 `SYNC_PASSPHRASE`，值自己訂一組夠長、不好猜的字串（例如四、五個不相干的詞）。這是唯一的門鎖：知道密語的人就能讀寫你的同步資料。
+3. 重新部署。
+
+雲端存放位置：`photo-sync/state.json`（資料）與 `photo-sync/photos/<id>.jpg`（照片），都是私人存取，網址外流也打不開。
+
+**免費方案用量**（Hobby：每月 1GB 儲存、2,000 次寫入、10,000 次讀取）：一張照片約 200–400KB，1GB 約可放 3,000 張；每次「有改動的同步」約 1 次寫入、每張新照片 1 次寫入，沒改動時只讀不寫。照片多、改動頻繁時，用完賣掉的商品記得刪除或「全部清除」。
+
+本機測試沒有 Blob 金鑰時，可在 `.env.local` 設 `SYNC_DEV_DIR=/某個資料夾` 與 `SYNC_PASSPHRASE`，改存到本機資料夾（只在非 Vercel 環境有效）。
 
 ## 取得 Gemini API Key
 
@@ -160,15 +183,19 @@ app/
 ├── api/group/route.ts       # 階段 2：多張照片 → 依「同一件商品」分組（只回傳 index 分組）
 ├── api/recognize/route.ts   # 階段 3：同一商品的多張照片 → 上架欄位 + 每張照片角色（呼叫 lib/recognize.ts）
 ├── api/price/route.ts       # AI 上網查二手行情（Gemini + Google 搜尋）
+├── api/sync/state/route.ts  # 跨裝置同步：讀取／合併同步資料
+├── api/sync/photo/route.ts  # 跨裝置同步：上傳／下載照片
 ├── api/line/webhook/route.ts # LINE Bot：一張照片 → 可販售物品清單（呼叫 lib/recognize.ts）
 ├── globals.css              # Tailwind v4 入口
 ├── (shell)/                 # 外層殼：側邊欄 + 各項目 iframe、首頁
 └── (embed)/embed/photo/
     ├── page.tsx             # 主畫面與狀態：匯入 / 手動分組 / AI 分組佇列 / 辨識 / 複製
+    ├── useSync.ts           # 跨裝置同步（上傳、比對改動、合併、下載）
     └── components/
         ├── PhotoTile.tsx    # 照片縮圖（勾選 / 移除 / 放大 / 編號＋角色）
         ├── ProductCard.tsx  # 商品卡（照片組 + 上架資料摘要）
-        └── ListingEditor.tsx # 上架資料：照片對照、欄位、查價、商品圖、匯出
+        ├── ListingEditor.tsx # 上架資料：照片對照、欄位、查價、商品圖、匯出
+        └── SyncPanel.tsx    # 同步開關、密語、狀態
 lib/
 ├── api.ts                   # POST + 429/5xx 指數退避重試
 ├── compress.ts              # 客戶端 resize + JPEG 壓縮 + base64
@@ -178,6 +205,8 @@ lib/
 ├── photo-store.ts           # 照片整理進度自動保存（IndexedDB）
 ├── projects.ts              # 側邊欄與首頁共用的項目清單
 ├── recognize.ts             # Gemini prompt / schema / 呼叫（網頁與 LINE Bot 共用）
+├── sync-doc.ts              # 同步資料格式、指紋、逐筆合併（前後端共用）
+├── sync-server.ts           # 同步密語檢查、Vercel Blob 存取
 ├── types.ts                 # 共用型別
 └── zip.ts                   # 上架包打包（不壓縮 ZIP，免套件）
 ```
@@ -195,6 +224,7 @@ lib/
 
 - 自動分類時把新照片也拿去跟「既有商品」比對（目前只在新照片之間配對）
 - 商品卡之間拖曳搬移照片
+- 同步改成以「欄位」為單位合併（目前以整件商品為單位，較晚修改的為準）
 - PWA 離線快取
 
 ## 疑難排解
@@ -204,4 +234,6 @@ lib/
 - **Vercel 上 504（AI 分類）**：一批照片太多時回應會變慢，調小 `app/photo/page.tsx` 的 `GROUP_MAX_PER_CALL`。
 - **HEIC 照片顯示/讀取失敗**：Chrome 無法解碼 HEIC，請在手機設定改存 JPEG 或用 Safari。
 - **分組不準**：調整 `app/api/group/route.ts` 的 `PROMPT`；上架欄位或照片角色不準則調整 `lib/recognize.ts` 的 `PRODUCT_PROMPT`。
+- **同步顯示「伺服器還沒設定同步」**：Vercel 專案沒有連 Blob store（`BLOB_READ_WRITE_TOKEN`）或沒設 `SYNC_PASSPHRASE`，設好後要重新部署。
+- **同步顯示「密語不正確」**：和 `SYNC_PASSPHRASE` 不一致；改了環境變數要重新部署才生效。
 - **AI 查行情沒有價格**：Google 搜尋 grounding 需要 Gemini API 有開放搜尋工具（免費額度有每日上限）；查不到時仍可用平台按鈕手動查。

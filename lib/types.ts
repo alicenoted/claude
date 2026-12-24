@@ -14,6 +14,8 @@ export interface Photo {
   note?: string;
   /** 角色是使用者自己選的：AI 重新填寫時不覆蓋 */
   roleEdited?: boolean;
+  /** 匯入時間（排序用，跨裝置同步後順序一致） */
+  addedAt?: number;
 }
 
 /** 照片角色：上架時讓「第幾張照片＝拍什麼」一目了然，品相說明也能指到照片 */
@@ -114,6 +116,8 @@ export interface Product {
   listing?: Listing;
   /** 使用者手動改過的欄位：AI 重新填寫時不覆蓋 */
   editedFields?: (keyof Listing)[];
+  /** 建立時間（排序用，跨裝置同步後順序一致） */
+  createdAt?: number;
   /** 「填完順便查行情」的狀態 */
   priceStatus?: InfoStatus;
   priceError?: string;
