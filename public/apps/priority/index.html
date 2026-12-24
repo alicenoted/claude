@@ -6,7 +6,7 @@
 <title>專案優先順序</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=DM+Sans:wght@600&display=swap" rel="stylesheet">
 <!-- 溫潤手帳 design system：顏色、字體、間距、圓角、陰影都從這裡來 -->
 <link rel="stylesheet" href="/design-system/warm-journal/tokens.css">
 <style>
@@ -14,44 +14,50 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--font-sans);overflow-x:clip}
 header{max-width:1240px;margin:0 auto;padding:var(--space-6) 20px var(--space-3);display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 20px}
-h1{font-family:var(--font-serif);font-size:clamp(32px,5vw,44px);line-height:1.15;margin:0;font-weight:600;letter-spacing:-.01em}
+h1{font-family:var(--font-sans);font-size:clamp(32px,5vw,44px);line-height:1.15;margin:0;font-weight:400;letter-spacing:-.01em}
 #status{margin:0;color:var(--ink-muted);font-size:14px}
 #status.warn,.warn{color:var(--danger)}
 .foot{max-width:1240px;margin:-72px auto 0;padding:0 20px 40px;display:flex;gap:16px;flex-wrap:wrap}
 .foot button{color:var(--ink-muted);font-size:14px;text-decoration:underline;text-underline-offset:3px;min-height:44px}
 main{max-width:1240px;margin:0 auto;padding:var(--space-2) 20px 96px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
 .col{background:var(--surface-sunken);border-radius:var(--radius-lg);padding:18px 16px 16px}
-h2{font-family:var(--font-serif);font-size:19px;line-height:1.4;margin:0 0 var(--space-3);font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px;overflow-wrap:anywhere}
+h2{font-family:var(--font-sans);font-size:19px;line-height:1.4;margin:0 0 var(--space-3);font-weight:400;display:flex;justify-content:space-between;align-items:baseline;gap:8px;overflow-wrap:anywhere}
 header .tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px}
-.tbtn{background:var(--surface-sunken);color:var(--forest);border-radius:var(--radius-sm);padding:0 18px;min-height:44px;font-size:15px;font-weight:700}
+.tbtn{background:var(--surface-sunken);color:var(--forest);border-radius:var(--radius-sm);padding:0 18px;min-height:44px;font-size:15px;font-weight:500}
 .addcol{border:2px dashed var(--line);border-radius:var(--radius-lg);display:grid;place-items:center;padding:16px}
 .addcol form{width:100%;display:grid;gap:8px}
 .addcol input,.cat-row input{font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:none;border-radius:var(--radius-sm);background:var(--field);box-shadow:var(--shadow-field);color:var(--ink);width:100%}
 .addcol .row{display:flex;gap:8px}
 .addcol .row button{flex:1;min-height:44px;border-radius:var(--radius-sm);color:var(--ink-soft);font-weight:500}
-.addcol .row .go{background:var(--forest);color:var(--on-forest);font-weight:700}
+.addcol .row .go{background:var(--forest);color:var(--on-forest);font-weight:500}
 #catPanel{position:fixed;inset:0;background:rgb(0 0 0/.35);display:grid;place-items:center;padding:16px;z-index:30}
 #catPanel[hidden]{display:none}
 #catPanel .box{background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-raised);width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:var(--space-5)}
-#catPanel h3{margin:0 0 4px;font-family:var(--font-serif);font-size:24px;font-weight:600}
+#catPanel h3{margin:0 0 4px;font-family:var(--font-sans);font-size:24px;font-weight:400}
 #catPanel .hint{margin:0 0 14px;color:var(--ink-muted);font-size:14px}
 #catPanel ol{gap:8px}
-.cat-row{display:grid;grid-template-columns:28px 1fr 40px 40px auto;align-items:center;gap:4px;background:var(--surface-sunken);border-radius:var(--radius-sm);padding:6px 8px}
+.cat-row{display:grid;grid-template-columns:44px 28px 1fr auto;align-items:center;gap:4px;background:var(--surface-sunken);border-radius:var(--radius-sm);padding:6px 8px}
 .cat-row .n{font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 .cat-row .del{color:var(--danger);font-size:14px;padding:0 8px;min-height:44px}
 .cat-row .del:disabled{color:var(--ink-muted);opacity:.6;cursor:default}
-.cat-row .info{grid-column:2/-1;font-size:13px;color:var(--ink-muted)}
-#catPanel .done{margin-top:16px;width:100%;min-height:44px;border-radius:var(--radius-sm);background:var(--forest);color:var(--on-forest);font-weight:700}
+.cat-row.lifting{box-shadow:var(--shadow-raised);position:relative;z-index:1}
+.cat-row .info{grid-column:3/-1;font-size:13px;color:var(--ink-muted)}
+#catPanel .done{margin-top:16px;width:100%;min-height:44px;border-radius:var(--radius-sm);background:var(--forest);color:var(--on-forest);font-weight:500}
 .count{font-family:var(--font-sans);font-size:13px;font-weight:500;color:var(--ink-muted)}
 ol{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-2);min-height:56px}
 .empty{color:var(--ink-muted);font-size:15px;padding:14px 4px}
-.card{background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-card);display:grid;grid-template-columns:44px 34px 1fr auto 44px;align-items:center;min-height:56px}
-.num{font-weight:700;font-size:14px;width:28px;height:28px;border-radius:var(--radius-pill);background:var(--surface-sunken);color:var(--ink-soft);display:grid;place-items:center;font-variant-numeric:tabular-nums}
+/* 一列 = li.row：底下藏著手機版往左滑才露出的「刪除」，上面蓋著卡片 .card */
+.row{position:relative}
+.swdel{position:absolute;top:0;right:0;bottom:0;width:84px;border-radius:var(--radius-md);background:var(--tag-high-bg);color:var(--danger);font-size:15px;font-weight:500}
+.card{position:relative;z-index:1;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--shadow-card);display:grid;grid-template-columns:34px 1fr auto 44px;align-items:center;min-height:56px;padding-left:10px;touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.card:not(.done){cursor:grab}
+.card.slide{transition:transform .2s ease}
+.num{font-family:var(--font-num);font-weight:600;font-size:14px;width:28px;height:28px;border-radius:var(--radius-pill);background:var(--surface-sunken);color:var(--ink-soft);display:grid;place-items:center;font-variant-numeric:tabular-nums}
 .card.top .num{background:var(--brass);color:var(--on-brass)}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.grip{width:44px;height:56px;display:grid;place-items:center;touch-action:none;cursor:grab;color:var(--ink-muted)}
-.title{text-align:left;padding:10px 6px;font-family:var(--font-serif);font-size:17px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;min-height:44px}
+.grip{width:44px;height:48px;display:grid;place-items:center;touch-action:none;cursor:grab;color:var(--ink-muted)}
+.title{text-align:left;padding:10px 6px;font-family:var(--font-sans);font-size:17px;font-weight:500;cursor:inherit;line-height:1.4;overflow-wrap:anywhere;min-height:44px}
 .title:hover{text-decoration:underline;text-underline-offset:3px}
 .edit{font:inherit;font-size:16px;width:100%;padding:8px 10px;border:none;border-radius:var(--radius-sm);background:var(--field);box-shadow:var(--shadow-field);color:var(--ink)}
 .acts{display:flex}
@@ -65,23 +71,27 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-
 .card.done{box-shadow:none}
 .card.done .ring{background:var(--forest)}
 .card.done .ring svg{visibility:visible}
-.card.done .title{color:var(--ink-muted);font-weight:500;text-decoration:line-through}
-.extra{display:none;grid-column:1/-1;gap:8px;padding:0 10px 12px 44px;flex-wrap:wrap}
+.card.done .title{color:var(--ink-muted);font-weight:400;text-decoration:line-through}
+.extra{display:none;grid-column:1/-1;gap:8px;padding:0 10px 12px 34px;flex-wrap:wrap}
 .card.open .extra{display:flex}
 .extra button{background:var(--surface-sunken);color:var(--forest);border-radius:var(--radius-sm);padding:8px 14px;min-height:44px;font-size:15px;font-weight:500}
 .extra .del{background:var(--tag-high-bg);color:var(--danger)}
 .ph{border:2px dashed var(--line);border-radius:var(--radius-md);min-height:56px;background:transparent}
-.dragging{position:fixed;z-index:10;pointer-events:none;box-shadow:var(--shadow-raised);margin:0}
-.add{display:flex;gap:8px;margin-top:var(--space-3)}
-.add input{flex:1;font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:none;border-radius:var(--radius-sm);background:var(--field);box-shadow:var(--shadow-field);color:var(--ink)}
+.dragging{position:fixed;z-index:10;pointer-events:none;margin:0}
+.dragging .card{box-shadow:var(--shadow-raised)}
+.add{display:flex;align-items:center;margin-top:var(--space-2);min-height:48px;border-radius:var(--radius-sm);background:var(--paper);padding-left:14px;color:var(--ink-muted)}
+.add input{flex:1;font:inherit;font-size:16px;padding:10px;min-height:44px;border:none;border-radius:var(--radius-sm);background:transparent;color:var(--ink)}
 .add input::placeholder,.addcol input::placeholder{color:var(--ink-muted)}
-.add button{background:var(--forest);color:var(--on-forest);border-radius:var(--radius-sm);padding:0 18px;min-height:44px;font-weight:700}
+.add button{width:44px;height:44px;display:grid;place-items:center;color:var(--forest)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--radius-sm);box-shadow:var(--shadow-raised);display:flex;align-items:center;gap:16px;padding:8px 8px 8px 16px;max-width:calc(100% - 32px);z-index:40}
 #toast[hidden]{display:none}
 #toast button{color:var(--paper);font-weight:700;text-decoration:underline;text-underline-offset:3px;min-height:40px;padding:0 10px}
 body.drag-on{user-select:none;-webkit-user-select:none}
-@media (max-width:480px){main{padding-left:12px;padding-right:12px}.col{padding:14px 10px 10px}.grip{width:36px}.card{grid-template-columns:36px 30px 1fr auto 44px}.ib{width:36px}.extra{padding-left:36px}}
-@media (prefers-reduced-motion:no-preference){.card{transition:background-color .15s,box-shadow .15s}}
+@media (max-width:480px){main{padding-left:12px;padding-right:12px}.col{padding:14px 10px 10px}}
+/* 手機：卡片只留編號、名稱、勾選；刪除改成往左滑 */
+@media (max-width:640px){.card{grid-template-columns:30px 1fr 44px}.acts,.extra{display:none!important}}
+@media (min-width:641px){.swdel{display:none}}
+@media (prefers-reduced-motion:reduce){.card.slide{transition:none}}
 </style>
 </head>
 <body>
@@ -95,7 +105,7 @@ body.drag-on{user-select:none;-webkit-user-select:none}
 <div id="catPanel" hidden role="dialog" aria-modal="true" aria-labelledby="catTitle">
   <div class="box">
     <h3 id="catTitle">編輯類別</h3>
-    <p class="hint">用 ↑ ↓ 調整類別的先後順序，點名稱可以改名。類別裡還有專案時不能刪除。</p>
+    <p class="hint">拖曳左邊的把手調整類別的先後順序，點名稱可以改名。類別裡還有專案時不能刪除。</p>
     <ol id="catList"></ol>
     <button type="button" class="done" id="catDone">完成</button>
   </div>
@@ -113,12 +123,18 @@ const ICON={
   up:'<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11l5-5 5 5"/></svg>',
   down:'<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7l5 5 5-5"/></svg>',
   check:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>',
-  more:'<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="9" r="1.8"/><circle cx="9" cy="9" r="1.8"/><circle cx="15" cy="9" r="1.8"/></svg>'
+  more:'<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><circle cx="3" cy="9" r="1.8"/><circle cx="9" cy="9" r="1.8"/><circle cx="15" cy="9" r="1.8"/></svg>',
+  plus:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  send:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
 };
+/* 手機（寬度 640 以下）：卡片沒有 ⋯，往左滑露出刪除；電腦：⋯ 裡只有刪除。兩邊都是按住整張卡片拖曳。 */
+const phoneMQ=matchMedia('(max-width:640px)');
+const isPhone=()=>phoneMQ.matches;
+const SW=84; // 往左滑露出的刪除按鈕寬度
 
 /* state: cats = [{id,name}]（陣列順序就是類別順序）, items = [{id,title,cat,rank,done?,doneAt?}]
    done 的專案不參與排名：排在該欄最下面，最近完成的在前。 */
-let cats=DEFAULT_CATS.map(c=>({...c})),items=[],rev=0,loaded=false,editing=null,drag=null,openId=null;
+let cats=DEFAULT_CATS.map(c=>({...c})),items=[],rev=0,loaded=false,editing=null,drag=null,openId=null,swipedId=null,gesture=null,noClickUntil=0;
 let mode='cloud'; // cloud | local（雲端未設定時只存在這台裝置）
 let dirty=false,saving=false,saveT=0;
 
@@ -149,9 +165,10 @@ function column(c){
   const h=el('h2');h.append(el('span','cname'),el('span','count'));
   const ol=el('ol','list');
   const f=el('form','add');f.dataset.cat=c.id;
-  const inp=el('input');inp.autocomplete='off';inp.id='add-'+c.id;
-  const b=el('button','','新增');
-  f.append(inp,b);
+  const ic=el('span');ic.innerHTML=ICON.plus;ic.style.display='grid';
+  const inp=el('input');inp.autocomplete='off';inp.id='add-'+c.id;inp.placeholder='新增專案';
+  const b=el('button');b.innerHTML=ICON.send;
+  f.append(ic,inp,b);
   f.addEventListener('submit',e=>{
     e.preventDefault();
     const title=inp.value.trim();if(!title)return;
@@ -196,11 +213,12 @@ function renderCols(){
     const sec=board.querySelector('.col[data-cat="'+CSS.escape(c.id)+'"]');
     sec.querySelector('.cname').textContent=c.name;
     const inp=sec.querySelector('.add input');
-    inp.placeholder='新增到「'+c.name+'」…';inp.setAttribute('aria-label','新增專案到「'+c.name+'」');
+    inp.setAttribute('aria-label','新增專案到「'+c.name+'」');
+    const sb=sec.querySelector('.add button');sb.setAttribute('aria-label','新增到「'+c.name+'」');sb.title='新增';
   });
 }
 function render(){
-  if(editing||drag)return;
+  if(editing||drag||gesture)return;
   renderCols();
   for(const c of cats){
     const col=document.querySelector('.col[data-cat="'+CSS.escape(c.id)+'"]'),ol=col.querySelector('.list'),arr=list(c.id);
@@ -213,35 +231,104 @@ function render(){
 }
 
 function card(p,i,n){
-  const done=!!p.done;
-  const li=el('li','card'+(i===0?' top':'')+(done?' done':'')+(openId===p.id?' open':''));
-  li.dataset.id=p.id;
-  let grip;
-  if(done)grip=el('span');
-  else{grip=el('button','grip');grip.type='button';grip.setAttribute('aria-label','拖曳以排序');grip.innerHTML=ICON.grip;
-  grip.addEventListener('pointerdown',e=>startDrag(e,p,li))}
-  const t=el('button','title',p.title);t.type='button';t.title='點一下改名';t.onclick=()=>startEdit(p,t);
+  const done=!!p.done,phone=isPhone();
+  const li=el('li','row'+(done?' is-done':''));li.dataset.id=p.id;
+  const cd=el('div','card'+(i===0?' top':'')+(done?' done':'')+(openId===p.id&&!phone?' open':''));
+  const t=el('button','title',p.title);t.type='button';
+  t.title=done?'點一下改名':'點一下改名；Alt＋↑↓ 調整順序，Alt＋←→ 換類別';
+  t.onclick=()=>{
+    if(Date.now()<noClickUntil)return;
+    if(swipedId){closeSwipe();return}
+    startEdit(p,t);
+  };
+  if(!done)t.addEventListener('keydown',e=>keyMove(e,p,i));
   const acts=el('div','acts');
-  const up=ib('上移',ICON.up,()=>place(p,p.cat,i-1));up.disabled=i===0;
-  const dn=ib('下移',ICON.down,()=>place(p,p.cat,i+1));dn.disabled=i===n-1;
-  const more=ib('更多動作',ICON.more,()=>{openId=openId===p.id?null:p.id;render()});
-  more.setAttribute('aria-expanded',openId===p.id);
-  if(done)acts.append(more);else acts.append(up,dn,more);
+  if(!phone){
+    const more=ib('更多動作',ICON.more,()=>{openId=openId===p.id?null:p.id;render()});
+    more.setAttribute('aria-expanded',openId===p.id);
+    acts.append(more);
+  }
   const chk=el('button','chk');chk.type='button';chk.setAttribute('role','checkbox');chk.setAttribute('aria-checked',String(done));
   chk.setAttribute('aria-label',(done?'取消完成：':'標記完成：')+p.title);chk.title=done?'取消完成':'標記完成';
   chk.innerHTML='<span class="ring">'+ICON.check+'</span>';chk.onclick=()=>toggleDone(p);
-  const ex=el('div','extra');
-  for(const c of cats){
-    if(c.id===p.cat)continue;
-    const mv=el('button','','移到「'+c.name+'」');mv.type='button';
-    mv.onclick=()=>{openId=null;if(p.done){const cur=find(p.id);if(cur){cur.cat=c.id;changed()}}else place(p,c.id,list(c.id).length)};
-    ex.append(mv);
+  cd.append(done?el('span'):el('span','num',String(i+1)),t);
+  if(!phone){
+    const ex=el('div','extra');
+    const del=el('button','del','刪除');del.type='button';del.onclick=()=>remove(p);
+    ex.append(del);
+    cd.append(acts,chk,ex);
+  }else cd.append(chk);
+  if(phone){
+    /* 往左滑才看得到；用鍵盤或螢幕閱讀器移到這顆按鈕時也會自動滑開 */
+    const sd=el('button','swdel','刪除');sd.type='button';sd.setAttribute('aria-label','刪除：'+p.title);
+    sd.onclick=()=>remove(p);sd.onfocus=()=>openSwipe(li);
+    li.append(sd);
+    if(swipedId===p.id)cd.style.transform='translateX(-'+SW+'px)';
   }
-  const del=el('button','del','刪除');del.type='button';del.onclick=()=>remove(p);
-  ex.append(del);
-  li.append(grip,done?el('span'):el('span','num',String(i+1)),t,acts,chk,ex);
+  li.append(cd);
+  cd.addEventListener('pointerdown',e=>gestureStart(e,p,li,cd,done));
   return li;
 }
+/* 鍵盤：在專案名稱上按 Alt＋↑↓ 調整順序、Alt＋←→ 換到前／後一個類別 */
+function keyMove(e,p,i){
+  if(!e.altKey)return;
+  const k=cats.findIndex(c=>c.id===p.cat);
+  let cat=p.cat,idx=i;
+  if(e.key==='ArrowUp')idx=i-1;
+  else if(e.key==='ArrowDown')idx=i+1;
+  else if(e.key==='ArrowLeft'&&k>0){cat=cats[k-1].id;idx=list(cat).length}
+  else if(e.key==='ArrowRight'&&k<cats.length-1){cat=cats[k+1].id;idx=list(cat).length}
+  else return;
+  e.preventDefault();
+  if(cat===p.cat&&(idx<0||idx>=list(cat).length))return;
+  place(p,cat,idx);
+  const b=document.querySelector('.row[data-id="'+CSS.escape(p.id)+'"] .title');if(b)b.focus();
+}
+/* 手機往左滑 */
+function setSlide(cd,x,anim){cd.classList.toggle('slide',!!anim);cd.style.transform=x?'translateX('+x+'px)':''}
+function openSwipe(li){
+  if(swipedId&&swipedId!==li.dataset.id)closeSwipe();
+  swipedId=li.dataset.id;setSlide(li.querySelector('.card'),-SW,true);
+}
+function closeSwipe(){
+  if(!swipedId)return;
+  const li=document.querySelector('.row[data-id="'+CSS.escape(swipedId)+'"]');
+  swipedId=null;if(li)setSlide(li.querySelector('.card'),0,true);
+}
+document.addEventListener('pointerdown',e=>{if(swipedId&&!e.target.closest('.row[data-id="'+CSS.escape(swipedId)+'"]'))closeSwipe()},true);
+phoneMQ.addEventListener('change',()=>{openId=null;swipedId=null;render()});
+/* 按住整張卡片：滑鼠移動超過 5px 就開始拖；手指按住 0.35 秒才開始拖（不然會擋到捲動），手機上往左滑則是露出刪除 */
+function gestureStart(e,p,li,cd,done){
+  if(drag||gesture||editing)return;
+  if(e.target.closest('.chk,.acts,.extra,input'))return;
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  const touch=e.pointerType!=='mouse',canSwipe=touch&&isPhone();
+  const g=gesture={sx:e.clientX,sy:e.clientY,last:e,mode:null,timer:0,base:swipedId===p.id?-SW:0};
+  const stop=()=>{clearTimeout(g.timer);removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cancel);if(gesture===g)gesture=null};
+  const begin=ev=>{stop();noClickUntil=Date.now()+400;if(touch&&navigator.vibrate)navigator.vibrate(10);startDrag(ev,p,li)};
+  if(touch&&!done)g.timer=setTimeout(()=>{if(!g.mode&&gesture===g){g.mode='drag';begin(g.last)}},350);
+  const mv=ev=>{
+    if(ev.pointerId!==e.pointerId)return;
+    g.last=ev;const dx=ev.clientX-g.sx,dy=ev.clientY-g.sy;
+    if(g.mode==='swipe'){setSlide(cd,Math.max(-SW-36,Math.min(0,g.base+dx)));return}
+    if(!touch){if(!done&&Math.hypot(dx,dy)>5){g.mode='drag';begin(e)}return}
+    if(canSwipe&&Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)){g.mode='swipe';clearTimeout(g.timer);if(swipedId&&swipedId!==p.id)closeSwipe();return}
+    if(Math.abs(dx)>10||Math.abs(dy)>10)stop(); // 在捲動
+  };
+  const up=ev=>{
+    if(ev.pointerId!==e.pointerId)return;
+    if(g.mode==='swipe'){
+      noClickUntil=Date.now()+400;
+      const m=/-?[\d.]+/.exec(cd.style.transform||'0'),x=m?Number(m[0]):0;
+      if(x<-SW/2)openSwipe(li);else{if(swipedId===p.id)swipedId=null;setSlide(cd,0,true)}
+    }
+    stop();
+  };
+  const cancel=()=>{if(g.mode==='swipe')setSlide(cd,g.base,true);stop()};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',cancel);
+}
+/* 拖曳中不讓頁面跟著捲（iOS 需要這個） */
+document.addEventListener('touchmove',e=>{if(drag||(gesture&&gesture.mode==='swipe'))e.preventDefault()},{passive:false});
 
 /* ---- changes ---- */
 function changed(){
@@ -295,8 +382,7 @@ function toast(msg,undo){
 }
 /* ---- drag ---- */
 function startDrag(e,p,li){
-  if(e.pointerType==='mouse'&&e.button!==0)return;
-  e.preventDefault();
+  if(swipedId)closeSwipe();
   const r=li.getBoundingClientRect();
   const ph=el('li','ph');ph.style.height=r.height+'px';
   li.after(ph);
@@ -317,7 +403,7 @@ function onMove(e){
   const col=hit&&hit.closest('.col');if(!col)return;
   const ol=col.querySelector('.list');
   ol.querySelectorAll('.empty').forEach(x=>x.remove());
-  const before=[...ol.querySelectorAll('.card')].find(c=>{const b=c.getBoundingClientRect();return drag.y<b.top+b.height/2});
+  const before=[...ol.querySelectorAll('.row')].find(c=>{const b=c.getBoundingClientRect();return drag.y<b.top+b.height/2});
   if(before){if(before.previousElementSibling!==drag.ph)ol.insertBefore(drag.ph,before)}
   else if(ol.lastElementChild!==drag.ph)ol.append(drag.ph);
 }
@@ -338,7 +424,7 @@ function cleanup(){
 function endDrag(){
   if(!drag)return;
   const {p,ph}=drag,col=ph.closest('.col'),cat=col?col.dataset.cat:p.cat;
-  let idx=0;for(let n=ph.previousElementSibling;n;n=n.previousElementSibling)if(n.classList.contains('card'))idx++;
+  let idx=0;for(let n=ph.previousElementSibling;n;n=n.previousElementSibling)if(n.classList.contains('row')&&!n.classList.contains('is-done'))idx++;
   ph.remove();cleanup();drag=null;
   place(p,cat,idx);
 }
@@ -365,7 +451,7 @@ async function save(){
   finally{saving=false}
 }
 async function pull(){
-  if(mode!=='cloud'||!loaded||dirty||saving||editing||drag||catEditing)return;
+  if(mode!=='cloud'||!loaded||dirty||saving||editing||drag||gesture||catEditing)return;
   try{
     const r=await api('GET');
     if(r.status===200){
@@ -402,8 +488,14 @@ function renderCatPanel(){
     const commit=()=>{catEditing=false;const v=inp.value.trim();if(v&&v!==c.name){c.name=v;changed()}else inp.value=c.name};
     inp.onblur=commit;
     inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}else if(e.key==='Escape'){inp.value=c.name;inp.blur()}};
-    const up=ib('往前移',ICON.up,()=>moveCat(i,-1));up.disabled=i===0;
-    const dn=ib('往後移',ICON.down,()=>moveCat(i,1));dn.disabled=i===cats.length-1;
+    li.dataset.id=c.id;
+    const h=ib('拖曳調整順序：'+c.name,ICON.grip,null);h.classList.add('grip');h.title='拖曳調整順序（也可以按 ↑ ↓）';
+    h.addEventListener('pointerdown',e=>catDrag(e,li,h));
+    h.addEventListener('keydown',e=>{
+      const d=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!d)return;
+      e.preventDefault();const k=cats.findIndex(x=>x.id===c.id);moveCat(k,d);
+      const nh=document.querySelector('#catList .cat-row[data-id="'+CSS.escape(c.id)+'"] .grip');if(nh)nh.focus();
+    });
     const n=inCat(c.id);
     const del=el('button','del','刪除');del.type='button';
     del.disabled=n>0||cats.length<=1;
@@ -413,10 +505,30 @@ function renderCatPanel(){
       const removed=cats.splice(k,1)[0];changed();
       toast('已刪除類別「'+removed.name+'」',()=>{if(!cats.some(x=>x.id===removed.id)){cats.splice(Math.min(k,cats.length),0,removed);changed()}});
     };
-    li.append(el('span','n',String(i+1)),inp,up,dn,del);
-    if(n>0)li.append(el('span','info',n+' 個專案'));
+    li.append(h,el('span','n',String(i+1)),inp,del);
+    if(n>0)li.append(el('span','info',n+' 個專案，要先移走才能刪除'));
     return li;
   }));
+}
+/* 編輯類別：抓左邊的把手上下拖 */
+function catDrag(e,li,h){
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  e.preventDefault();
+  const ol=$('#catList');catEditing=true;li.classList.add('lifting');
+  const mv=ev=>{
+    const rows=[...ol.children].filter(x=>x!==li);
+    const before=rows.find(x=>{const b=x.getBoundingClientRect();return ev.clientY<b.top+b.height/2});
+    if(before){if(li.nextElementSibling!==before)ol.insertBefore(li,before)}else if(ol.lastElementChild!==li)ol.append(li);
+  };
+  const end=()=>{
+    removeEventListener('pointermove',mv);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+    li.classList.remove('lifting');catEditing=false;
+    const order=[...ol.children].map(x=>x.dataset.id);
+    if(order.join()!==cats.map(c=>c.id).join()){cats=order.map(id=>cats.find(c=>c.id===id)).filter(Boolean);changed()}
+    else renderCatPanel();
+  };
+  /* 掛在 window 上：拖的時候這一列會在清單裡搬動，元素上的 pointer capture 會被瀏覽器取消 */
+  addEventListener('pointermove',mv);addEventListener('pointerup',end);addEventListener('pointercancel',end);
 }
 function openCats(){$('#catPanel').hidden=false;renderCatPanel();const f=$('#catList input');if(f)f.focus()}
 function closeCats(){if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();catEditing=false;$('#catPanel').hidden=true;$('#editCats').focus()}
