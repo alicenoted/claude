@@ -22,6 +22,21 @@ async function toggleAnnotator(tab, action) {
   }
 }
 
+// ---------- 顯示方式：小視窗 or 側邊欄 ----------
+async function applyDisplayMode() {
+  const { displayMode } = await DN.store.getSettings();
+  const side = displayMode === 'sidepanel';
+  // 側邊欄模式：拿掉 popup，點圖示（或 Alt+Shift+J）改成開關側邊欄
+  await chrome.action.setPopup({ popup: side ? '' : 'popup/popup.html' });
+  if (chrome.sidePanel) {
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: side }).catch(() => {});
+  }
+}
+applyDisplayMode();
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area === 'local' && ch.settings) applyDisplayMode();
+});
+
 // ---------- 同步排程 ----------
 let syncTimer = null;
 function syncSoon(delay = 4000) {

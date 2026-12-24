@@ -375,6 +375,7 @@
     $('#s-token').value = s.github.token;
     renderMap(s.domainMap.length ? s.domainMap : [{ domain: '', project: '' }]);
     renderPerm();
+    document.querySelectorAll('input[name="s-display"]').forEach((r) => (r.checked = r.value === s.displayMode));
   }
 
   function readGithubForm() {
@@ -441,6 +442,22 @@
     else await chrome.permissions.request(ALL);
     renderPerm();
   });
+  document.querySelectorAll('input[name="s-display"]').forEach((r) =>
+    r.addEventListener('change', async () => {
+      const out = $('#s-display-result');
+      if (r.value === 'sidepanel') {
+        // 側邊欄沒有「點圖示」的臨時權限，要整體允許才讀得到目前分頁
+        const ok = (await chrome.permissions.contains(ALL)) || (await chrome.permissions.request(ALL));
+        out.textContent = ok
+          ? '✓ 已改成側邊欄，點擴充功能圖示試試看'
+          : '已改成側邊欄，但沒有允許「存取所有網站」：側邊欄會讀不到目前分頁，標註請改用 Alt+Shift+A';
+        renderPerm();
+      } else {
+        out.textContent = '✓ 已改成小視窗';
+      }
+      await store.patchSettings({ displayMode: r.value });
+    })
+  );
   $('#s-shortcuts').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
 
   // --- 備份 ---

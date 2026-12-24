@@ -21,8 +21,9 @@ button { font: inherit; cursor: pointer; }
 h2 { margin: 0 0 6px; font-size: 16px; }
 label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: #52525b; }
 label.inline { flex-direction: row; align-items: center; gap: 5px; }
+#tab-settings label.inline + label.inline, #tab-settings p + label.inline { margin-top: 6px; }
 input, select, textarea { font: inherit; font-size: 14px; color: #18181b; border: 1px solid #d4d4d8; border-radius: 9px; padding: 7px 10px; background: #fff; width: 100%; }
-input[type=checkbox] { width: auto; accent-color: #7c3aed; }
+input[type=checkbox], input[type=radio] { width: auto; accent-color: #7c3aed; }
 textarea { resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.14); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }

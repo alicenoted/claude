@@ -113,6 +113,15 @@
   </section>
 
   <section class="card">
+    <h2>顯示方式</h2>
+    <p class="hint">點擴充功能圖示（或按 <kbd>Alt+Shift+J</kbd>）時要打開哪一種。</p>
+    <label class="inline"><input type="radio" name="s-display" value="popup"> <b>小視窗</b>：跳出來，點別的地方就收起</label>
+    <label class="inline"><input type="radio" name="s-display" value="sidepanel"> <b>側邊欄</b>：固定在頁面右側，切換分頁會自動更新，可以邊看網頁邊記</label>
+    <p class="hint">側邊欄需要「存取所有網站」權限，才能讀取目前分頁的網址並標註（選側邊欄時會詢問）。不想改設定的話，也可以在小視窗右上角按 ◨ 臨時改用側邊欄。</p>
+    <div class="row"><span id="s-display-result" class="hint"></span></div>
+  </section>
+
+  <section class="card">
     <h2>網址 → 專案名稱</h2>
     <p class="hint">讓同一個專案在 localhost、GitHub Pages、Vercel 都歸到同一個名字。沒設定時會自動猜（github.io 用 repo 名、vercel.app 用子網域）。</p>
     <div id="s-map"></div>
@@ -127,7 +136,7 @@
 
   <section class="card">
     <h2>快捷鍵</h2>
-    <p class="hint">預設：<kbd>Alt+Shift+A</kbd> 標註目前頁面、<kbd>Alt+Shift+J</kbd> 打開小視窗記心得。<br>標註時：<kbd>R</kbd> 框選、<kbd>O</kbd> 圈選、<kbd>E</kbd> 選元素、<kbd>V</kbd> 操作頁面、<kbd>H</kbd> 隱藏標記、<kbd>Esc</kbd> 離開。</p>
+    <p class="hint">預設：<kbd>Alt+Shift+A</kbd> 標註目前頁面、<kbd>Alt+Shift+J</kbd> 打開小視窗（或側邊欄）記心得。<br>標註時：<kbd>R</kbd> 框選、<kbd>O</kbd> 圈選、<kbd>E</kbd> 選元素、<kbd>V</kbd> 操作頁面、<kbd>H</kbd> 隱藏標記、<kbd>Esc</kbd> 離開。</p>
     <div class="row"><button class="btn" id="s-shortcuts">修改快捷鍵</button></div>
   </section>
 

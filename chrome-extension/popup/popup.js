@@ -1,20 +1,36 @@
 (async () => {
   const { store } = DN;
   const $ = (s) => document.querySelector(s);
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  const settings = await store.getSettings();
-  const isWeb = tab && /^https?:|^file:/.test(tab.url || '');
-  const project = isWeb ? DN.detectProject(tab.url, settings.domainMap) : '';
-  const review = isWeb ? await store.findOpenReview(DN.pageKey(tab.url)) : null;
+  // 同一份畫面有兩種顯示方式：點圖示跳出的小視窗，或固定在右側的側邊欄（manifest 的 side_panel 帶 ?view=side）
+  const SIDE = new URLSearchParams(location.search).get('view') === 'side';
+  document.documentElement.classList.toggle('side', SIDE);
+  // 小視窗做完事就關掉；側邊欄要一直留著
+  const done = () => {
+    if (!SIDE) window.close();
+  };
+  const ALL = { origins: ['<all_urls>'] };
 
+  let settings = await store.getSettings();
+  let tab = null;
+  let isWeb = false;
+  let project = '';
+  let review = null;
   // ---------- 開頁面 ----------
   document.querySelectorAll('[data-open]').forEach((a) =>
     a.addEventListener('click', (e) => {
       e.preventDefault();
       chrome.tabs.create({ url: chrome.runtime.getURL(a.dataset.open) });
-      window.close();
+      done();
     })
   );
+
+  // 小視窗右上角：改在側邊欄打開（不用先去設定）
+  const sideBtn = $('[data-act="open-side"]');
+  if (SIDE || !chrome.sidePanel) sideBtn.hidden = true;
+  sideBtn.addEventListener('click', () => {
+    // 必須直接在點擊裡呼叫，不能先 await，否則 Chrome 會當成不是使用者操作
+    chrome.sidePanel.open({ windowId: tab ? tab.windowId : chrome.windows.WINDOW_ID_CURRENT }).then(() => window.close());
+  });
 
   // ---------- 同步狀態 ----------
   async function renderSync() {
@@ -47,42 +63,65 @@
   });
 
   // ---------- 這一頁 ----------
-  $('.project').textContent = project;
   const ps = $('.page-status');
-  if (!isWeb) {
-    ps.textContent = '這個頁面無法標註（Chrome 內建頁面等）。';
-    document.querySelectorAll('.page .btn').forEach((b) => (b.disabled = true));
-  } else if (review) {
-    const open = review.notes.filter((n) => n.status !== 'done').length;
-    ps.innerHTML = `進行中的檢查：<b>${open}</b> 則待處理、${review.notes.length - open} 則完成${
-      review.snapshot ? `<br>快照：${DN.formatDateTime(review.snapshot.takenAt)}` : '<br>尚未建立快照'
-    }`;
-  } else {
-    ps.textContent = '這頁還沒有 note。按「標註此頁」開始圈選要調整的地方。';
+  async function renderPage() {
+    [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    settings = await store.getSettings();
+    isWeb = !!tab && /^https?:|^file:/.test(tab.url || '');
+    project = isWeb ? DN.detectProject(tab.url, settings.domainMap) : '';
+    review = isWeb ? await store.findOpenReview(DN.pageKey(tab.url)) : null;
+
+    $('.project').textContent = project;
+    const btns = document.querySelectorAll('.page .btn');
+    btns.forEach((b) => (b.disabled = false));
+    if (!isWeb) {
+      // 側邊欄不是點圖示打開的，沒有「目前分頁」的臨時權限，要「存取所有網站」才讀得到網址
+      if (SIDE && tab && !tab.url && !(await chrome.permissions.contains(ALL))) {
+        ps.innerHTML = '側邊欄要允許「存取所有網站」，才能讀取目前分頁並標註。<br><button class="btn" data-act="grant">允許</button>';
+      } else {
+        ps.textContent = '這個頁面無法標註（Chrome 內建頁面等）。';
+      }
+      btns.forEach((b) => (b.disabled = true));
+    } else if (review) {
+      const open = review.notes.filter((n) => n.status !== 'done').length;
+      ps.innerHTML = `進行中的檢查：<b>${open}</b> 則待處理、${review.notes.length - open} 則完成${
+        review.snapshot ? `<br>快照：${DN.formatDateTime(review.snapshot.takenAt)}` : '<br>尚未建立快照'
+      }`;
+    } else {
+      ps.textContent = '這頁還沒有 note。按「標註此頁」開始圈選要調整的地方。';
+    }
+    if (!review || !review.notes.length) $('[data-act="copy"]').disabled = true;
+    if (!review || !review.snapshot) $('[data-act="viewer"]').disabled = true;
+    $('#attach').disabled = !isWeb;
+    if (!isWeb) $('#attach').checked = false;
   }
-  if (!review || !review.notes.length) $('[data-act="copy"]').disabled = true;
-  if (!review || !review.snapshot) $('[data-act="viewer"]').disabled = true;
+  await renderPage();
 
   document.querySelector('.page').addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     const act = b.dataset.act;
+    if (act === 'grant') {
+      await chrome.permissions.request(ALL);
+      return renderPage();
+    }
     if (act === 'annotate' || act === 'snapshot') {
       const res = await chrome.runtime.sendMessage({ type: 'toggle-annotator', tab, action: act === 'snapshot' ? 'snapshot' : null });
       if (res && !res.ok) {
         ps.innerHTML = `<span class="msg">${res.error}</span>`;
         return;
       }
-      window.close();
+      done();
     }
     if (act === 'copy') {
       await DN.copyText(DN.reviewToMarkdown(review, { forClaude: true }));
+      const label = b.innerHTML;
       b.textContent = '✓ 已複製';
-      setTimeout(() => window.close(), 700);
+      setTimeout(() => (SIDE ? (b.innerHTML = label) : window.close()), 1200);
     }
     if (act === 'viewer') {
       chrome.tabs.create({ url: chrome.runtime.getURL('viewer/viewer.html?id=' + review.id) });
-      window.close();
+      done();
     }
   });
 
@@ -92,6 +131,9 @@
   const typeSel = $('#type');
   const tagsInput = $('#tags');
   typeSel.innerHTML = DN.JOURNAL_TYPES.map((t) => `<option>${t}</option>`).join('');
+
+  let attachTouched = false;
+  $('#attach').addEventListener('change', () => (attachTouched = true));
 
   const journal = await store.getJournal();
   const projects = [...new Set([DN.OVERALL_PROJECT, project, settings.lastProject, ...journal.map((e) => e.project)].filter(Boolean))];
@@ -110,7 +152,6 @@
     tagsInput.value = draft.tags || '';
     $('#star').checked = !!draft.star;
   }
-  if (!isWeb) $('#attach').checked = false;
   const saveDraft = () =>
     store.set('popupDraft', {
       content: content.value,
@@ -143,6 +184,7 @@
     });
     await store.patchSettings({ lastProject: projectInput.value.trim() });
     await store.remove('popupDraft');
+    attachTouched = false;
     content.value = '';
     tagsInput.value = '';
     $('#star').checked = false;
@@ -158,4 +200,28 @@
       save();
     }
   });
+
+  if (SIDE) {
+    // 側邊欄會一直開著：切換分頁、換網址、note 有變動時重新整理
+    let t = null;
+    const refresh = () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const before = project;
+        await renderPage();
+        // 還沒開始寫的時候，專案跟著目前分頁換；寫到一半就不動
+        if (!content.value.trim() && project && projectInput.value === before) projectInput.value = project;
+        if (isWeb && !$('#attach').checked && !attachTouched) $('#attach').checked = true;
+      }, 150);
+    };
+    chrome.tabs.onActivated.addListener(refresh);
+    chrome.tabs.onUpdated.addListener((id, info) => {
+      if (tab && id === tab.id && (info.url || info.status === 'complete')) refresh();
+    });
+    chrome.windows.onFocusChanged.addListener(refresh);
+    chrome.storage.onChanged.addListener((ch) => {
+      if (ch.reviews || ch.settings) refresh();
+    });
+    chrome.permissions.onAdded.addListener(refresh);
+  }
 })();

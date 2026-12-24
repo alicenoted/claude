@@ -105,6 +105,7 @@
         github: { owner: '', repo: '', branch: 'main', token: '', ...(s.github || {}) },
         domainMap: s.domainMap || [],
         lastProject: s.lastProject || '',
+        displayMode: s.displayMode === 'sidepanel' ? 'sidepanel' : 'popup', // 點圖示時：popup 小視窗／sidepanel 側邊欄
       };
     },
     async patchSettings(patch) {
