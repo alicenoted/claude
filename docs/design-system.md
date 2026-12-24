@@ -1,19 +1,19 @@
 # 溫潤手帳 design system
 
-這個 repo 的頁面共用一套設計系統「溫潤手帳」：米白紙感底色、明體標題、低彩度大地色、柔和圓角卡片。
+這個 repo 的頁面共用一套設計系統「溫潤手帳」：米白紙感底色、全部黑體、低彩度大地色、8px 小圓角卡片；排名等數字用 DM Sans。
 完整的規則、元件預覽和每個顏色的用途，在 Claude 上的「溫潤手帳 Design System」。這裡放的是程式要用的檔案。
 
 ## 檔案
 
 | 檔案 | 內容 |
 |---|---|
-| `public/design-system/warm-journal/tokens.css` | 顏色（淺色＋深色）、間距、圓角、陰影、字體變數，以及字級 class（`wr-display`、`wr-title`、`wr-heading`、`wr-card-title`、`wr-body-lg`、`wr-body`、`wr-button`、`wr-label`、`wr-caption`） |
+| `public/design-system/warm-journal/tokens.css` | 顏色（淺色＋深色）、間距、圓角、陰影、字體變數，以及字級 class（`wr-display`、`wr-title`、`wr-heading`、`wr-card-title`、`wr-body-lg`、`wr-body`、`wr-button`、`wr-label`、`wr-caption`、`wr-number`） |
 | `public/design-system/warm-journal/components.css` | 元件 class，前綴 `wr-`：按鈕 `wr-btn`、圓形新增按鈕 `wr-fab`、搜尋欄 `wr-search`、標籤 `wr-tag`、待辦卡片 `wr-todo` |
 
 ## 在頁面裡使用
 
 ```html
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=DM+Sans:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/design-system/warm-journal/tokens.css">
 <!-- 需要現成元件時再加 -->
 <link rel="stylesheet" href="/design-system/warm-journal/components.css">
