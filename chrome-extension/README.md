@@ -27,7 +27,8 @@
    - Permissions → Repository permissions → **Contents：Read and write**
 3. 在設定頁填入：帳號 `alicenoted`、Repo `dev-journal`、分支 `main`、貼上 token → **測試連線** → **儲存**。
 4. （選用）**網址 → 專案名稱**：例如 `photo-ai-demo.vercel.app` → `照片AI`、`alicenoted.github.io/tarot-app-advance` → `塔羅`，讓同一個專案在不同網址都歸到同一個名字。
-5. （選用）**快照的外部資源** → 允許。這樣快照時連其他網域的 CSS、圖片也會存進去，離線打開比較不會跑版。
+5. （選用）**顯示方式**：點圖示要打開「小視窗」或「側邊欄」。側邊欄固定在頁面右側，切換分頁會自動更新，可以邊看網頁邊記；需要允許「存取所有網站」權限。也可以在小視窗右上角按 ◨ 臨時改用側邊欄。
+6. （選用）**快照的外部資源** → 允許。這樣快照時連其他網域的 CSS、圖片也會存進去，離線打開比較不會跑版。
 
 > ⚠️ 建議把 `dev-journal` 設成 **Private**：快照會包含網頁畫面與內容。
 
@@ -111,7 +112,7 @@ dev-journal/
 | `content/annotator.js` | 網頁上的標註工具列 |
 | `content/snapshot.js` | 快照：網頁結構與整頁長截圖 |
 | `viewer/` | 快照檢視器（擴充功能內與獨立 HTML 檔共用） |
-| `popup/` | 點圖示的小視窗（快速記心得） |
+| `popup/` | 點圖示的小視窗（快速記心得）；側邊欄也用同一份（`popup.html?view=side`） |
 | `dashboard/` | 管理頁（心得、頁面檢查、設定） |
 | `lib/shared.js` | 資料存取、Markdown 格式、合併邏輯 |
 | `lib/github.js` | GitHub API（多檔一次 commit） |
