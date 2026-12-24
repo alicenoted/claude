@@ -13,7 +13,7 @@
 | ↗ | 塔羅（外部網站，直接開新分頁） | https://alicenoted.github.io/tarot-app-advance/ |
 | — | LINE Bot（傳照片給 Bot 辨識） | `app/api/line/webhook/route.ts`，見 [docs/line-bot.md](docs/line-bot.md) |
 
-🧩 **開發筆記 Chrome 擴充功能**（在網頁上圈選要修改的地方、整頁快照與留言、記錄開發心得，同步到 GitHub）：見 [chrome-extension/README.md](chrome-extension/README.md)
+🧩 **開發筆記 Chrome 擴充功能**（在網頁上圈選要修改的地方、整頁快照與留言、記錄開發心得，同步到 GitHub）：已搬到獨立 repo [alicenoted/dev-journal-extension](https://github.com/alicenoted/dev-journal-extension)
 
 📦 **儲藏室清空計畫**（賣 → 送 → 丟的流程、ADHD 分回合做法、可匯入待辦的檔案）：見 [docs/declutter-plan.md](docs/declutter-plan.md)
 
